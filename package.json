@@ -10,7 +10,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/seed.ts --migrate-only",
     "db:seed": "tsx scripts/seed.ts",
-    "vercel-build": "tsx scripts/seed.ts --migrate-only && tsx scripts/clean-demo.ts && tsx scripts/seed.ts && next build"
+    "vercel-build": "tsx scripts/seed.ts --migrate-only && tsx scripts/clean-demo.ts && tsx scripts/seed.ts && next build",
+    "test:roles": "node scripts/role-test.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

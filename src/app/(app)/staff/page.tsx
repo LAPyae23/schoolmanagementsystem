@@ -48,7 +48,7 @@ function ProfileFields({ p, roles, shifts, days }: { p?: typeof s.staffProfiles.
         <div className="mt-1 flex flex-wrap gap-3">{DAYS.map((d, i) => <label key={d} className="flex items-center gap-1 text-xs"><input type="checkbox" name="days" value={i} defaultChecked={days ? days.includes(i) : true} />{d}</label>)}</div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div><div className="label">Hourly rate (teaching, Ks)</div><input name="hourlyRate" type="number" defaultValue={p?.hourlyRate ?? 0} className="input" /></div>
+        <div><div className="label">Hourly rate (Ks)</div><input name="hourlyRate" type="number" defaultValue={p?.hourlyRate ?? 0} className="input" /></div>
         <div><div className="label">Monthly base salary (Ks)</div><input name="monthlyBase" type="number" defaultValue={p?.monthlyBase ?? 0} className="input" /></div>
       </div>
     </>

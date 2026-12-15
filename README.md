@@ -54,3 +54,13 @@ cd ml
 pip install -r requirements.txt
 python train.py student_features.csv labels.csv
 ```
+
+## Role test
+
+With the local app running on fresh demo data (`npm run db:seed`, then `npm run dev`), run:
+
+```bash
+npm run test:roles
+```
+
+It checks 66 things across all 8 roles: which pages each role can open, the payment, homework, roll call, work hours, salary, inquiry and content flows, blocked actions sent straight to the server, and bad inputs.

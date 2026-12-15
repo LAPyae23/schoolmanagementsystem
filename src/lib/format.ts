@@ -12,3 +12,12 @@ export function monthRange(ym: string) {
   const end = new Date(Date.UTC(y, m, 1));
   return { start, end, startStr: start.toISOString().slice(0, 10), endStr: end.toISOString().slice(0, 10) };
 }
+
+/** A "YYYY-MM" from the URL or a form, or this month when it is missing or not a real month. */
+export function safeMonth(v: unknown) {
+  return typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v) ? v : thisMonth();
+}
+/** Returns v when it is one of the allowed values, otherwise null. */
+export function oneOf<T extends string>(v: unknown, allowed: readonly T[]): T | null {
+  return typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : null;
+}

@@ -23,6 +23,7 @@ export default async function ClassPage({ params, searchParams }: PageProps<"/cl
   const sp = await searchParams;
   const tab = (typeof sp.tab === "string" ? sp.tab : "students") as (typeof TABS)[number][0];
   const classId = Number(id);
+  if (!Number.isInteger(classId) || classId <= 0) notFound();
 
   const [cls] = await db
     .select({ c: s.classes, course: s.courses, teacher: s.users.name })

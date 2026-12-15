@@ -1,14 +1,14 @@
 import { and, eq, gte, lt } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { requireRole } from "@/lib/auth";
-import { mmk, monthRange, pct, thisMonth } from "@/lib/format";
+import { mmk, monthRange, pct, safeMonth } from "@/lib/format";
 import { PageHeader, Stat, Bar } from "@/components/ui";
 import { PrintButton } from "@/components/print-button";
 
 export default async function ReportsPage({ searchParams }: PageProps<"/reports">) {
   await requireRole("admin", "accountant", "report_staff");
   const sp = await searchParams;
-  const month = typeof sp.month === "string" ? sp.month : thisMonth();
+  const month = safeMonth(sp.month);
   const { start, end, startStr, endStr } = monthRange(month);
 
   const [pays, exps, sals, att, asg, subs, inq, enr, classes] = await Promise.all([
@@ -27,8 +27,10 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
   const expense = exps.reduce((a, e) => a + e.amount, 0) + sals.reduce((a, x) => a + x.amount, 0);
   const attendRate = att.length ? att.filter((a) => a.status === "present" || a.status === "late").length / att.length : 0;
   const activeStudents = enr.filter((e) => e.status === "active").length;
-  const due = asg.reduce((a, x) => a + enr.filter((e) => e.classId === x.classId && e.status === "active").length, 0);
-  const submitted = subs.filter((x) => asg.some((a) => a.id === x.assignmentId)).length;
+  const now = new Date();
+  const asgDue = asg.filter((a) => a.deadline <= now); // homework not due yet is not counted as missing
+  const due = asgDue.reduce((a, x) => a + enr.filter((e) => e.classId === x.classId && e.status === "active").length, 0);
+  const submitted = subs.filter((x) => asgDue.some((a) => a.id === x.assignmentId)).length;
   const channels = ["facebook", "viber", "tiktok", "telegram", "other"] as const;
   const byChannel = channels.map((c) => ({ c, n: inq.filter((i) => i.channel === c).length, reg: inq.filter((i) => i.channel === c && i.status === "registered").length }));
   const maxCh = Math.max(1, ...byChannel.map((x) => x.n));
@@ -45,8 +47,14 @@ export default async function ReportsPage({ searchParams }: PageProps<"/reports"
         <Stat label="Income (verified fees)" value={mmk(income)} tone="good" hint={`${pays.length} payments`} />
         <Stat label="Expenses + salaries" value={mmk(expense)} tone="warn" />
         <Stat label="Profit" value={mmk(income - expense)} tone={income - expense >= 0 ? "good" : "bad"} />
-        <Stat label="Active students" value={activeStudents} />
+        <Stat label="Active students (today)" value={activeStudents} />
       </div>
+
+      {sals.length === 0 && (
+        <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          Salaries for {month} are not calculated yet, so profit is higher than real. The accountant should press “Calculate salaries” on Salaries &amp; Expenses.
+        </p>
+      )}
 
       <h2 className="h2 mt-6">Learning</h2>
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

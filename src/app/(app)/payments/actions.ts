@@ -8,10 +8,13 @@ import { hasRole, requireRole } from "@/lib/auth";
 export async function recordPayment(formData: FormData) {
   const user = await requireRole("admin", "accountant", "payment_verifier");
   const classId = Number(formData.get("classId") ?? 0) || null;
+  const amount = Number(formData.get("amount"));
+  const studentId = Number(formData.get("studentId"));
+  if (!Number.isFinite(amount) || amount <= 0 || !studentId) return; // amount must be a positive number
   await db.insert(s.payments).values({
-    studentId: Number(formData.get("studentId")),
+    studentId,
     classId,
-    amount: Number(formData.get("amount")),
+    amount,
     method: String(formData.get("method") ?? "KPay"),
     reference: String(formData.get("reference") ?? "").trim() || null,
     paidAt: String(formData.get("paidAt")),

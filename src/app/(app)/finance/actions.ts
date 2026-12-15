@@ -4,14 +4,16 @@ import { and, eq, gte, lt } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, schema as s } from "@/db";
 import { requireRole } from "@/lib/auth";
-import { monthRange } from "@/lib/format";
+import { monthRange, safeMonth } from "@/lib/format";
 import { SHIFT_INFO } from "@/lib/shifts";
 
 export async function addExpense(formData: FormData) {
   const user = await requireRole("admin", "accountant");
+  const amount = Number(formData.get("amount"));
+  if (!Number.isFinite(amount) || amount <= 0) return; // amount must be a positive number
   await db.insert(s.expenses).values({
     category: String(formData.get("category")),
-    amount: Number(formData.get("amount")),
+    amount,
     note: String(formData.get("note") ?? "").trim() || null,
     date: String(formData.get("date")),
     recordedBy: user.id,
@@ -28,7 +30,7 @@ export async function addExpense(formData: FormData) {
  */
 export async function generateSalaries(formData: FormData) {
   await requireRole("admin", "accountant");
-  const month = String(formData.get("month"));
+  const month = safeMonth(formData.get("month"));
   const { startStr, endStr } = monthRange(month);
   const inMonth = <T extends { date: string }>(x: T) => x.date >= startStr && x.date < endStr;
   const todayStr = new Date().toISOString().slice(0, 10);

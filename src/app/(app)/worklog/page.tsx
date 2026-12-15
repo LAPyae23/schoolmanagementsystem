@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, lt } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { hasRole, requireRole } from "@/lib/auth";
-import { fmtDate, monthRange, thisMonth, today } from "@/lib/format";
+import { fmtDate, monthRange, safeMonth, today } from "@/lib/format";
 import { SHIFT_INFO } from "@/lib/shifts";
 import { PageHeader, Badge, statusColor, Stat, Empty } from "@/components/ui";
 import { addWorkLog, deleteWorkLog, reviewWorkLog } from "./actions";
@@ -10,7 +10,7 @@ export default async function WorkLogPage({ searchParams }: PageProps<"/worklog"
   const user = await requireRole("admin", "accountant", "payment_verifier", "content_editor", "report_staff");
   const isAdmin = hasRole(user, "admin");
   const sp = await searchParams;
-  const month = typeof sp.month === "string" ? sp.month : thisMonth();
+  const month = safeMonth(sp.month);
   const { startStr, endStr } = monthRange(month);
 
   const rows = await db
@@ -72,7 +72,9 @@ export default async function WorkLogPage({ searchParams }: PageProps<"/worklog"
         {!isAdmin && (
           <form action={addWorkLog} className="card h-fit space-y-3">
             <h2 className="h2">Record my work</h2>
-            <div><label className="label">Date</label><input name="date" type="date" defaultValue={today()} className="input" required /></div>
+            {typeof sp.error === "string" && <p className="rounded-lg bg-red-50 p-2 text-sm text-red-700">{sp.error}</p>}
+            {sp.saved && <p className="rounded-lg bg-emerald-50 p-2 text-sm text-emerald-700">Saved. Waiting for admin approval.</p>}
+            <div><label className="label">Date</label><input name="date" type="date" defaultValue={today()} max={today()} className="input" required /></div>
             <div>
               <label className="label">Shift</label>
               <select name="shift" className="input">

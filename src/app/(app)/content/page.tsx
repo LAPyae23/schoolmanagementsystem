@@ -2,20 +2,21 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { requireRole } from "@/lib/auth";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, oneOf } from "@/lib/format";
 import { PageHeader, Badge } from "@/components/ui";
-import type { Channel } from "@/db/schema";
 
 const COLUMNS = ["idea", "draft", "review", "posted"] as const;
 
 async function addPost(formData: FormData) {
   "use server";
   const user = await requireRole("admin", "content_editor");
+  const title = String(formData.get("title") ?? "").trim();
+  if (!title) return; // a post needs a real title
   await db.insert(s.contentPosts).values({
-    title: String(formData.get("title")),
-    channel: String(formData.get("channel")) as Channel,
+    title,
+    channel: oneOf(formData.get("channel"), ["facebook", "tiktok", "viber", "telegram"] as const) ?? "facebook",
     plannedDate: String(formData.get("plannedDate") ?? "") || null,
-    note: String(formData.get("note") ?? "") || null,
+    note: String(formData.get("note") ?? "").trim() || null,
     ownerId: user.id,
   });
   revalidatePath("/content");
@@ -24,13 +25,22 @@ async function addPost(formData: FormData) {
 async function movePost(formData: FormData) {
   "use server";
   await requireRole("admin", "content_editor");
-  await db.update(s.contentPosts).set({ status: String(formData.get("status")) as "idea" }).where(eq(s.contentPosts.id, Number(formData.get("id"))));
+  const status = oneOf(formData.get("status"), COLUMNS);
+  if (!status) return;
+  await db.update(s.contentPosts).set({ status }).where(eq(s.contentPosts.id, Number(formData.get("id"))));
+  revalidatePath("/content");
+}
+
+async function deletePost(formData: FormData) {
+  "use server";
+  await requireRole("admin", "content_editor");
+  await db.delete(s.contentPosts).where(eq(s.contentPosts.id, Number(formData.get("id"))));
   revalidatePath("/content");
 }
 
 export default async function ContentPage() {
   await requireRole("admin", "content_editor");
-  const posts = await db.select({ p: s.contentPosts, owner: s.users.name }).from(s.contentPosts).leftJoin(s.users, eq(s.users.id, s.contentPosts.ownerId));
+  const posts = await db.select({ p: s.contentPosts, owner: s.users.name }).from(s.contentPosts).leftJoin(s.users, eq(s.users.id, s.contentPosts.ownerId)).orderBy(s.contentPosts.id);
   return (
     <div>
       <PageHeader title="Content board" mm="Editing & Content — post / video အစီအစဉ်" />
@@ -47,6 +57,7 @@ export default async function ContentPage() {
                   <div className="mt-2 flex justify-between text-xs text-zinc-500">
                     <span>{owner}</span>
                     <span className="flex gap-1">
+                      <form action={deletePost}><input type="hidden" name="id" value={p.id} /><button className="btn-secondary btn-sm" title="Delete">✕</button></form>
                       {ci > 0 && <form action={movePost}><input type="hidden" name="id" value={p.id} /><button name="status" value={COLUMNS[ci - 1]} className="btn-secondary btn-sm">←</button></form>}
                       {ci < COLUMNS.length - 1 && <form action={movePost}><input type="hidden" name="id" value={p.id} /><button name="status" value={COLUMNS[ci + 1]} className="btn-secondary btn-sm">→</button></form>}
                     </span>

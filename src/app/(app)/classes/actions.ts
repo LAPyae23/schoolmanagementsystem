@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema as s } from "@/db";
 import { hasRole, requireRole, type CurrentUser } from "@/lib/auth";
+import { oneOf } from "@/lib/format";
 import type { Level } from "@/db/schema";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -61,7 +62,7 @@ export async function setEnrollmentStatus(formData: FormData) {
   await assertClassAccess(user, classId);
   await db
     .update(s.enrollments)
-    .set({ status: str(formData, "status") as "active" | "completed" | "dropped" })
+    .set({ status: oneOf(str(formData, "status"), ["active", "completed", "dropped"] as const) ?? "active" })
     .where(and(eq(s.enrollments.classId, classId), eq(s.enrollments.studentId, num(formData, "studentId"))));
   revalidatePath(`/classes/${classId}`);
 }
@@ -82,9 +83,15 @@ export async function saveAttendance(formData: FormData) {
     await db.update(s.sessions).set({ topic: topic || sess.topic, hours }).where(eq(s.sessions.id, sess.id));
   }
 
+  // only students enrolled in this class, only real statuses
+  const enrolled = new Set(
+    (await db.select({ id: s.enrollments.studentId }).from(s.enrollments).where(eq(s.enrollments.classId, classId))).map((e) => e.id),
+  );
   const rows: { sessionId: number; studentId: number; status: "present" | "absent" | "late" | "leave" }[] = [];
   for (const [k, v] of formData.entries()) {
-    if (k.startsWith("st_")) rows.push({ sessionId: sess.id, studentId: Number(k.slice(3)), status: v as "present" });
+    const status = oneOf(v, ["present", "absent", "late", "leave"] as const);
+    const studentId = Number(k.slice(3));
+    if (k.startsWith("st_") && status && enrolled.has(studentId)) rows.push({ sessionId: sess.id, studentId, status });
   }
   for (const r of rows) {
     await db
@@ -114,10 +121,19 @@ export async function gradeSubmission(formData: FormData) {
   const user = await requireRole("admin", "teacher");
   const classId = num(formData, "classId");
   await assertClassAccess(user, classId);
+  // The submission must belong to homework of this class, or a teacher could grade another class.
+  const [row] = await db
+    .select({ id: s.submissions.id, maxScore: s.assignments.maxScore })
+    .from(s.submissions)
+    .innerJoin(s.assignments, eq(s.assignments.id, s.submissions.assignmentId))
+    .where(and(eq(s.submissions.id, num(formData, "submissionId")), eq(s.assignments.classId, classId)));
+  if (!row) throw new Error("Not allowed for this class");
+  const score = num(formData, "score");
+  if (!Number.isFinite(score) || score < 0 || score > row.maxScore) return;
   await db
     .update(s.submissions)
-    .set({ score: num(formData, "score"), feedback: str(formData, "feedback") || null })
-    .where(eq(s.submissions.id, num(formData, "submissionId")));
+    .set({ score, feedback: str(formData, "feedback") || null })
+    .where(eq(s.submissions.id, row.id));
   revalidatePath(`/classes/${classId}`);
 }
 
@@ -133,13 +149,18 @@ export async function createTest(formData: FormData) {
   const user = await requireRole("admin", "teacher");
   const classId = num(formData, "classId");
   await assertClassAccess(user, classId);
+  const enrolled = new Set(
+    (await db.select({ id: s.enrollments.studentId }).from(s.enrollments).where(eq(s.enrollments.classId, classId))).map((e) => e.id),
+  );
   const [t] = await db
     .insert(s.tests)
     .values({ classId, title: str(formData, "title"), date: str(formData, "date"), maxScore: num(formData, "maxScore") || 100 })
     .returning();
   for (const [k, v] of formData.entries()) {
-    if (k.startsWith("score_") && String(v).trim() !== "") {
-      await db.insert(s.testResults).values({ testId: t.id, studentId: Number(k.slice(6)), score: Number(v) });
+    const score = Number(v);
+    const studentId = Number(k.slice(6));
+    if (k.startsWith("score_") && String(v).trim() !== "" && enrolled.has(studentId) && score >= 0 && score <= t.maxScore) {
+      await db.insert(s.testResults).values({ testId: t.id, studentId, score });
     }
   }
   revalidatePath(`/classes/${classId}`);

@@ -20,6 +20,14 @@ export async function submitHomework(formData: FormData) {
     .where(and(eq(s.enrollments.classId, a.classId), eq(s.enrollments.studentId, user.id)));
   if (!en) throw new Error("Not enrolled");
 
+  // once the teacher has graded it, the answer is final (resubmitting would erase the grade)
+  const [old] = await db
+    .select()
+    .from(s.submissions)
+    .where(and(eq(s.submissions.assignmentId, assignmentId), eq(s.submissions.studentId, user.id)));
+  if (old && old.score != null) return;
+  if (!answer) return;
+
   const now = new Date();
   await db
     .insert(s.submissions)

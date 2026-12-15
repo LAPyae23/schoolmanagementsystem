@@ -1,14 +1,14 @@
 import { and, desc, eq, gte, lt } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { requireRole } from "@/lib/auth";
-import { fmtDate, mmk, monthRange, thisMonth, today } from "@/lib/format";
+import { fmtDate, mmk, monthRange, safeMonth, today } from "@/lib/format";
 import { PageHeader, Badge, Stat } from "@/components/ui";
 import { addExpense, generateSalaries, markSalaryPaid } from "./actions";
 
 export default async function FinancePage({ searchParams }: PageProps<"/finance">) {
   await requireRole("admin", "accountant");
   const sp = await searchParams;
-  const month = typeof sp.month === "string" ? sp.month : thisMonth();
+  const month = safeMonth(sp.month);
   const { startStr, endStr } = monthRange(month);
 
   const [salaries, expenses] = await Promise.all([
@@ -70,7 +70,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
           </table>
           <form action={addExpense} className="mt-4 grid gap-2 sm:grid-cols-2">
             <select name="category" className="input">{["Facebook Ads", "Zoom subscription", "Books & materials", "Internet", "Printing", "Other"].map((c) => <option key={c}>{c}</option>)}</select>
-            <input name="amount" type="number" className="input" placeholder="Amount (Ks)" required />
+            <input name="amount" type="number" min="1" className="input" placeholder="Amount (Ks)" required />
             <input name="date" type="date" defaultValue={today()} className="input" />
             <input name="note" className="input" placeholder="Note" />
             <button className="btn sm:col-span-2">Add expense</button>

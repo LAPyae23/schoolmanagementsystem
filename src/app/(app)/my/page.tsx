@@ -61,6 +61,9 @@ export default async function MyPage() {
                 </div>
                 <p className="mt-1 text-sm text-zinc-600">{h.description}</p>
                 {sub?.feedback && <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">Teacher: {sub.feedback}</p>}
+                {sub?.score != null ? (
+                  <p className="mt-2 text-sm text-zinc-600"><span className="font-medium">My answer:</span> {sub.answer}</p>
+                ) : (
                 <form action={submitHomework} className="mt-3 space-y-2">
                   <input type="hidden" name="assignmentId" value={h.id} />
                   <textarea name="answer" rows={2} className="input" defaultValue={sub?.answer ?? ""} placeholder="Your answer" required />
@@ -69,6 +72,7 @@ export default async function MyPage() {
                     <button className="btn shrink-0">{sub ? "Resubmit" : "Submit"}</button>
                   </div>
                 </form>
+                )}
               </div>
             );
           })}

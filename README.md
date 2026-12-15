@@ -1,0 +1,56 @@
+# Nihongo School Manager
+
+AI-powered online management system for a Japanese language school (Capstone project, title 1).
+
+All staff work online, so every job has its own role. One person can hold several roles.
+
+| Role | What they do in the system |
+|---|---|
+| Admin / Manager | Staff & roles, courses, classes, everything |
+| Teacher | Roll call, homework, lessons, test scores, risk alerts for own classes |
+| Page Admin | Inquiries from Facebook / Viber / TikTok / Telegram, page shift schedule |
+| Content Editor | Content board (idea → draft → review → posted) |
+| Payment Verifier (ငွေစစ်) | Verifies fee payments. Cannot verify a payment they recorded |
+| Accountant (စာရင်းမှတ်) | Records payments, salaries, expenses |
+| Report Staff (လချုပ်) | Monthly report, read-only views |
+| Student | My classes, homework submission, scores, attendance, fee balance |
+
+## Methods / algorithms
+
+- **RBAC** with multi-role users (`user_roles` table), checked on the server in every page and action.
+- **Student risk prediction**: logistic regression over 9 features (attendance, recent absences, homework rate, scores, score trend, payment ratio …), with the top reasons shown for each student. See `src/lib/ml/`.
+- **K-Means clustering** (k = 3, silhouette score) to group students by learning pattern.
+- **Random Forest / XGBoost comparison**: `ml/train.py` (5-fold CV, SMOTE) exports the trained weights to `src/lib/ml/model.json`.
+- **Rule-based teacher assignment**: matches level and remaining capacity.
+- **Greedy shift scheduling**: fair rotation of page admins by their free time.
+- **Salary rule**: monthly base + teaching hours from roll call × hourly rate.
+
+## Tech stack
+
+Next.js 16 (App Router, Server Actions) · TypeScript · Tailwind CSS 4 · Drizzle ORM · Neon Postgres (production) / PGlite (local) · jose (JWT session) · bcryptjs · Python scikit-learn / XGBoost (offline training).
+
+## Run locally
+
+```bash
+npm install
+npm run db:seed      # creates tables + demo data in ./.pglite (no database server needed)
+npm run dev          # http://localhost:3000
+```
+
+Demo accounts (password `password123`, local demo only):
+`admin@school.test`, `aye@school.test` (teacher + page admin), `account@school.test`, `verify@school.test`, `page@school.test`, `student1@school.test`.
+
+## Deploy (Vercel + Neon)
+
+1. Create a Neon Postgres database (Vercel → Storage → Neon) so `DATABASE_URL` is set.
+2. Set `SESSION_SECRET` (a long random string) in the Vercel project.
+3. Run migrations + seed against Neon once: `DATABASE_URL=... SEED_PASSWORD=... npm run db:seed`.
+4. Change the demo passwords (Staff & Roles → Reset password) before real use.
+
+## Train the model
+
+```bash
+cd ml
+pip install -r requirements.txt
+python train.py student_features.csv labels.csv
+```

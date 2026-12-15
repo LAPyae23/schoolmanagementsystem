@@ -1,0 +1,57 @@
+{
+  "version": "lr-v0-baseline",
+  "note": "Starting weights for the in-app logistic regression. Replace this file with the output of ml/train.py once real data is collected.",
+  "type": "logistic_regression",
+  "bias": -1,
+  "features": {
+    "attendanceRate": {
+      "mean": 0.78,
+      "std": 0.18,
+      "weight": -0.84
+    },
+    "lateRate": {
+      "mean": 0.12,
+      "std": 0.1,
+      "weight": 0.18
+    },
+    "recentAbsences": {
+      "mean": 1.2,
+      "std": 1.3,
+      "weight": 0.48
+    },
+    "homeworkRate": {
+      "mean": 0.75,
+      "std": 0.25,
+      "weight": -0.66
+    },
+    "lateSubmissionRate": {
+      "mean": 0.15,
+      "std": 0.15,
+      "weight": 0.24
+    },
+    "avgHomeworkScore": {
+      "mean": 0.68,
+      "std": 0.15,
+      "weight": -0.36
+    },
+    "avgTestScore": {
+      "mean": 0.68,
+      "std": 0.17,
+      "weight": -0.72
+    },
+    "scoreTrend": {
+      "mean": 0,
+      "std": 0.12,
+      "weight": -0.42
+    },
+    "paymentRatio": {
+      "mean": 0.9,
+      "std": 0.2,
+      "weight": -0.3
+    }
+  },
+  "thresholds": {
+    "high": 0.6,
+    "medium": 0.3
+  }
+}

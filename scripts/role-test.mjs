@@ -242,5 +242,88 @@ check("old month warns: salaries not calculated", text(await html(U.rs, "/report
 for (const p of ["/reports?month=abc", "/finance?month=2026-99", "/worklog?month=x"]) check(`bad URL ${p} does not crash`, (await req(U.admin, p)).status === 200);
 check("/classes/abc -> 404", (await req(U.admin, "/classes/abc")).status === 404);
 
+
+/* ---------------- 11. dashboards ---------------- */
+section("11. Dashboard of each role (numbers match the source page, every card opens)");
+const stat = (page, label) => {
+  const m = page.match(new RegExp(label.replace(/[()]/g, "\\$&") + " ([\\d,.]+)"));
+  return m ? Number(m[1].replace(/,/g, "")) : NaN;
+};
+const dash = async (who) => {
+  const h = await html(U[who], "/dashboard");
+  const main = h.slice(h.indexOf("<main"));
+  return { t: text(main), links: [...main.matchAll(/<a[^>]*class="card block[^"]*"[^>]*href="([^"]+)"|<a[^>]*href="([^"]+)"[^>]*class="card block/g)].map((m) => (m[1] ?? m[2]).replace(/&amp;/g, "&")) };
+};
+const mon = new Date().toLocaleString("en", { month: "short" });
+const linksOpen = async (who, links) => {
+  const bad = [];
+  for (const l of links) if ((await req(U[who], l)).status !== 200) bad.push(l);
+  check(`${who}: all ${links.length} dashboard cards open`, links.length > 0 && bad.length === 0, bad.join(" "));
+};
+
+// admin
+let d = await dash("admin");
+const repT = text(await html(U.admin, `/reports?month=${month}`));
+check("admin: active students = report", stat(d.t, "Active students") === stat(repT, "Active students (today)"));
+check("admin: income = report income", stat(d.t, `Income (${mon})`) === stat(repT, "Income (verified fees)"));
+check("admin: payments to verify = payments page", stat(d.t, "Payments to verify") === stat(text(await html(U.admin, "/payments")), "Waiting to verify"));
+check("admin: new inquiries = inquiries page", stat(d.t, "New inquiries") === Number((text(await html(U.admin, "/inquiries")).match(/New \( ?(\d+) ?\)/) ?? [])[1]));
+check("admin: work hours to approve = work hours page", stat(d.t, "Work hours to approve") === stat(text(await html(U.admin, "/worklog")), "Waiting for approval"));
+await linksOpen("admin", d.links);
+
+// teacher
+d = await dash("aye");
+check("teacher: no school-wide totals", !d.t.includes("Active students"));
+const ayeClass = text(await html(U.aye, "/classes"));
+check("teacher: my students = her class size", stat(d.t, "My students") === Number((ayeClass.match(/N5 Batch 7 \(Evening\).*? (\d+)\s*$/) ?? ayeClass.match(/20 Oct 2026 (\d+)/) ?? [])[1]), `${stat(d.t, "My students")}`);
+const ayeHw = text(await html(U.aye, "/classes/1?tab=homework"));
+const toGradeSum = [...ayeHw.matchAll(/(\d+) to grade/g)].reduce((a, m) => a + Number(m[1]), 0);
+check("teacher: homework to grade = class page", stat(d.t, "Homework to grade") === toGradeSum, `${stat(d.t, "Homework to grade")} vs ${toGradeSum}`);
+const finAye = text(await html(U.acc, "/finance")).split("Sensei Aye Aye")[1] ?? "";
+check("teacher: teaching hours = salary page", stat(d.t, `Teaching hours (${mon})`) === Number((finAye.match(/([\d.]+) teaching/) ?? [])[1]));
+await linksOpen("aye", d.links);
+
+// page admin (recalculate salaries first: step 8 re-ran the shift schedule after step 7)
+await post(U.acc, "/finance", await form(U.acc, "/finance", (f) => f.btn.includes("Calculate salaries")));
+d = await dash("page");
+const shiftsT = text(await html(U.page, "/shifts"));
+check("page admin: shifts next 7 days = shift table", stat(d.t, "My shifts (next 7 days)") === (shiftsT.match(/Su Su \(Page\)/g) ?? []).length - 1, `${stat(d.t, "My shifts (next 7 days)")}`);
+const finSu = text(await html(U.acc, "/finance")).split("Su Su (Page)")[1] ?? "";
+check("page admin: shift hours = salary page", stat(d.t, `Shift hours (${mon})`) === Number((finSu.match(/([\d.]+) page shifts/) ?? [])[1]));
+check("page admin: shows next shifts list", d.t.includes("My shifts — next 7 days"));
+await linksOpen("page", d.links);
+
+// content editor
+d = await dash("content");
+const board = text(await html(U.content, "/content"));
+const colN = (c) => Number((board.match(new RegExp(c + " \\( ?(\\d+) ?\\)")) ?? [])[1]);
+check("content: ideas/drafts/review = board", stat(d.t, "Ideas") === colN("idea") && stat(d.t, "Drafts") === colN("draft") && stat(d.t, "In review") === colN("review"));
+const wlC = text(await html(U.content, "/worklog"));
+check("content: my approved hours = work hours page", stat(d.t, `My approved hours (${mon})`) === stat(wlC, "Approved hours"));
+await linksOpen("content", d.links);
+
+// accountant
+d = await dash("acc");
+const finAcc = text(await html(U.acc, "/finance"));
+check("accountant: unpaid salaries = finance page", stat(d.t, `Unpaid salaries (${mon})`) === Number((finAcc.match(/(\d+) unpaid/) ?? [])[1]));
+check("accountant: income = report", stat(d.t, `Income (${mon})`) === stat(repT, "Income (verified fees)"));
+check("accountant: my hours = work hours page", stat(d.t, `My approved hours (${mon})`) === stat(text(await html(U.acc, "/worklog")), "Approved hours"));
+await linksOpen("acc", d.links);
+
+// payment verifier
+d = await dash("pv");
+check("verifier: payments to verify = payments page", stat(d.t, "Payments to verify") === stat(text(await html(U.pv, "/payments")), "Waiting to verify"));
+check("verifier: my hours = work hours page", stat(d.t, `My approved hours (${mon})`) === stat(text(await html(U.pv, "/worklog")), "Approved hours"));
+await linksOpen("pv", d.links);
+
+// report staff
+d = await dash("rs");
+check("report: income and students = report", stat(d.t, `Income (${mon})`) === stat(repT, "Income (verified fees)") && stat(d.t, "Active students") === stat(repT, "Active students (today)"));
+check("report: no 'payments to verify' (not their job)", !d.t.includes("Payments to verify"));
+await linksOpen("rs", d.links);
+
+// student
+check("student: dashboard goes to /my", (await req(U.stu, "/dashboard")).headers.get("location") === "/my");
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

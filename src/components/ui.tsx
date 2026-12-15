@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 export function PageHeader({ title, mm, children }: { title: string; mm?: string; children?: ReactNode }) {
@@ -12,14 +13,19 @@ export function PageHeader({ title, mm, children }: { title: string; mm?: string
   );
 }
 
-export function Stat({ label, value, hint, tone = "default" }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "default" | "good" | "warn" | "bad" }) {
+export function Stat({ label, value, hint, tone = "default", href }: { label: string; value: ReactNode; hint?: ReactNode; tone?: "default" | "good" | "warn" | "bad"; href?: string }) {
   const tones = { default: "text-zinc-900", good: "text-emerald-700", warn: "text-amber-700", bad: "text-red-700" };
-  return (
-    <div className="card">
+  const body = (
+    <>
       <div className="text-xs font-medium uppercase tracking-wide text-zinc-500">{label}</div>
       <div className={`mt-1 text-2xl font-semibold ${tones[tone]}`}>{value}</div>
       {hint && <div className="mt-1 text-xs text-zinc-500">{hint}</div>}
-    </div>
+    </>
+  );
+  return href ? (
+    <Link href={href} className="card block transition hover:ring-2 hover:ring-brand-200">{body}</Link>
+  ) : (
+    <div className="card">{body}</div>
   );
 }
 

@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { desc, eq } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { hasRole, requireRole } from "@/lib/auth";
-import { fmtDateTime, pct } from "@/lib/format";
+import { fmtDateTime, pct, riskPct } from "@/lib/format";
 import { PageHeader, Badge, Stat, statusColor } from "@/components/ui";
 import { extractFeatures } from "@/lib/ml/features";
 import { CLUSTER_KEYS, CLUSTER_NAMES, kMeans, predictRisk, silhouette } from "@/lib/ml/predict";
@@ -73,7 +73,7 @@ export default async function RiskPage() {
             {results.map(({ f, r }) => (
               <tr key={`${f.studentId}-${f.className}`}>
                 <td className="font-medium">{f.name}<div className="text-xs font-normal text-zinc-500">{f.className}</div></td>
-                <td><Badge color={statusColor(r.level)}>{r.level} · {Math.round(r.score * 100)}%</Badge></td>
+                <td><Badge color={statusColor(r.level)}>{r.level} · {riskPct(r.score)}</Badge></td>
                 <td>{pct(f.attendanceRate)}</td>
                 <td>{f.recentAbsences}</td>
                 <td>{pct(f.homeworkRate)}</td>

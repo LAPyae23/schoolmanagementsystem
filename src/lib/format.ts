@@ -21,3 +21,7 @@ export function safeMonth(v: unknown) {
 export function oneOf<T extends string>(v: unknown, allowed: readonly T[]): T | null {
   return typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : null;
 }
+/** The date `days` from today as "YYYY-MM-DD". */
+export const daysFromToday = (days: number) => new Date(Date.now() + days * 864e5).toISOString().slice(0, 10);
+/** A risk probability as text. A model is never 100% sure, so very high scores show as "99%+". */
+export const riskPct = (p: number) => (p >= 0.995 ? "99%+" : `${Math.round(p * 100)}%`);

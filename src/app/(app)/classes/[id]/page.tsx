@@ -109,7 +109,7 @@ async function StudentsTab({ classId, members, canEdit }: { classId: number; mem
                       <form action={setEnrollmentStatus} className="flex gap-1">
                         <input type="hidden" name="classId" value={classId} />
                         <input type="hidden" name="studentId" value={m.id} />
-                        <select name="status" defaultValue={m.status} className="input py-1 text-xs">
+                        <select key={m.status} name="status" defaultValue={m.status} className="input py-1 text-xs">
                           <option value="active">active</option><option value="completed">completed</option><option value="dropped">dropped</option>
                         </select>
                         <button className="btn-secondary btn-sm">Save</button>
@@ -255,8 +255,8 @@ async function HomeworkTab({ classId, canEdit }: { classId: number; canEdit: boo
                           <form action={gradeSubmission} className="flex gap-1">
                             <input type="hidden" name="classId" value={classId} />
                             <input type="hidden" name="submissionId" value={sub.id} />
-                            <input name="score" type="number" min={0} max={a.maxScore} defaultValue={sub.score ?? ""} className="input w-16 py-1" required />
-                            <input name="feedback" defaultValue={sub.feedback ?? ""} className="input py-1" placeholder="Feedback" />
+                            <input key={`s${sub.score}`} name="score" type="number" min={0} max={a.maxScore} defaultValue={sub.score ?? ""} className="input w-16 py-1" required />
+                            <input key={`f${sub.feedback}`} name="feedback" defaultValue={sub.feedback ?? ""} className="input py-1" placeholder="Feedback" />
                             <button className="btn btn-sm">Save</button>
                           </form>
                         ) : (

@@ -49,7 +49,7 @@ export default async function InquiriesPage({ searchParams }: PageProps<"/inquir
                     {canEdit ? (
                       <form action={setInquiryStatus} className="flex gap-1">
                         <input type="hidden" name="id" value={i.id} />
-                        <select name="status" defaultValue={i.status} className="input py-1 text-xs">
+                        <select key={i.status} name="status" defaultValue={i.status} className="input py-1 text-xs">
                           {["new", "contacted", "registered", "lost"].map((x) => <option key={x}>{x}</option>)}
                         </select>
                         <button className="btn-secondary btn-sm">✓</button>

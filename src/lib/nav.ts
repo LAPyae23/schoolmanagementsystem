@@ -11,6 +11,7 @@ export const NAV: NavItem[] = [
   { href: "/risk", label: "Risk Prediction (AI)", mm: "AI ခန့်မှန်းချက်", roles: ["admin", "teacher", "report_staff"] },
   { href: "/payments", label: "Payments", mm: "ငွေစစ်", roles: ["admin", "accountant", "payment_verifier"] },
   { href: "/finance", label: "Salaries & Expenses", mm: "စာရင်းမှတ်", roles: ["admin", "accountant"] },
+  { href: "/worklog", label: "Work Hours", mm: "အလုပ်ချိန်", roles: ["admin", "accountant", "payment_verifier", "content_editor", "report_staff"] },
   { href: "/reports", label: "Monthly Report", mm: "လချုပ်", roles: ["admin", "accountant", "report_staff"] },
   { href: "/inquiries", label: "Inquiries", mm: "Page စာဖြေ", roles: ["admin", "page_admin", "report_staff"] },
   { href: "/shifts", label: "Page Shifts", mm: "အလှည့်ဇယား", roles: ["admin", "page_admin"] },

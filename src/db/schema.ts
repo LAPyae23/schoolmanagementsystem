@@ -285,7 +285,10 @@ export const salaries = pgTable("salaries", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   month: text("month").notNull(), // "2026-12"
-  hours: real("hours").notNull().default(0),
+  hours: real("hours").notNull().default(0), // total paid hours
+  teachingHours: real("teaching_hours").notNull().default(0), // from roll call
+  shiftHours: real("shift_hours").notNull().default(0), // from page shift schedule
+  logHours: real("log_hours").notNull().default(0), // from approved work logs
   amount: integer("amount").notNull(),
   paid: boolean("paid").notNull().default(false),
   paidAt: timestamp("paid_at"),
@@ -298,6 +301,22 @@ export const expenses = pgTable("expenses", {
   note: text("note"),
   date: date("date").notNull().defaultNow(),
   recordedBy: integer("recorded_by").references(() => users.id),
+});
+
+/** Working hours for office staff (accountant, payment verifier, content, report). */
+export const workLogStatusEnum = pgEnum("work_log_status", ["pending", "approved", "rejected"]);
+export const workLogs = pgTable("work_logs", {
+  id: serial("id").primaryKey(),
+  staffId: integer("staff_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  date: date("date").notNull(),
+  shift: shiftEnum("shift"), // optional: which shift they worked
+  hours: real("hours").notNull(),
+  note: text("note"),
+  status: workLogStatusEnum("status").notNull().default("pending"),
+  reviewedBy: integer("reviewed_by").references(() => users.id),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
 /* ---------- Page / inquiries / shifts / content ---------- */

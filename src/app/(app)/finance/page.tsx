@@ -33,14 +33,21 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
         <div className="card">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="h2 mb-0">Salaries — {month}</h2>
-            <form action={generateSalaries}><input type="hidden" name="month" value={month} /><button className="btn btn-sm">Calculate from teaching hours</button></form>
+            <form action={generateSalaries}><input type="hidden" name="month" value={month} /><button className="btn btn-sm">Calculate salaries</button></form>
           </div>
           <table className="table">
-            <thead><tr><th>Staff</th><th>Hours</th><th>Amount</th><th></th></tr></thead>
+            <thead><tr><th>Staff</th><th>Hours (from)</th><th>Amount</th><th></th></tr></thead>
             <tbody>
               {salaries.map(({ sal, name }) => (
                 <tr key={sal.id}>
-                  <td>{name}</td><td>{sal.hours}</td><td className="font-medium">{mmk(sal.amount)}</td>
+                  <td>{name}</td>
+                  <td className="text-xs">
+                    <span className="font-medium">{sal.hours} h</span>
+                    <div className="text-zinc-500">
+                      {[sal.teachingHours && `${sal.teachingHours} teaching`, sal.shiftHours && `${sal.shiftHours} page shifts`, sal.logHours && `${sal.logHours} work log`].filter(Boolean).join(" · ") || "base only"}
+                    </div>
+                  </td>
+                  <td className="font-medium">{mmk(sal.amount)}</td>
                   <td>{sal.paid ? <Badge color="green">paid</Badge> : (
                     <form action={markSalaryPaid}><input type="hidden" name="id" value={sal.id} /><button className="btn-secondary btn-sm">Mark paid</button></form>
                   )}</td>
@@ -48,7 +55,9 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
               ))}
             </tbody>
           </table>
-          <p className="mt-2 text-xs text-zinc-500">Rule: monthly base + teaching hours (from roll call) × hourly rate.</p>
+          <p className="mt-2 text-xs text-zinc-500">
+            Salary = monthly base + hours × hourly rate. Teacher hours come from roll call, page admin hours from the page shift schedule (morning 4 h, afternoon 5 h, evening 4 h), and accountant / payment verifier / content / report hours from approved Work Hours.
+          </p>
         </div>
 
         <div className="card">

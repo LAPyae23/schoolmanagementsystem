@@ -2,7 +2,7 @@
 
 AI-powered online management system for a Japanese language school (Capstone project, title 1).
 
-All staff work online, so every job has its own role. One person can hold several roles.
+All staff work online, so every job has its own role. Each person has exactly one role.
 
 | Role | What they do in the system |
 |---|---|
@@ -17,13 +17,13 @@ All staff work online, so every job has its own role. One person can hold severa
 
 ## Methods / algorithms
 
-- **RBAC** with multi-role users (`user_roles` table), checked on the server in every page and action.
+- **RBAC**: one role per person (admin, teacher, page admin, content editor, payment verifier, accountant, report staff, student), checked on the server in every page and action.
 - **Student risk prediction**: logistic regression over 9 features (attendance, recent absences, homework rate, scores, score trend, payment ratio …), with the top reasons shown for each student. See `src/lib/ml/`.
 - **K-Means clustering** (k = 3, silhouette score) to group students by learning pattern.
 - **Random Forest / XGBoost comparison**: `ml/train.py` (5-fold CV, SMOTE) exports the trained weights to `src/lib/ml/model.json`.
 - **Rule-based teacher assignment**: matches level and remaining capacity.
 - **Greedy shift scheduling**: fair rotation of page admins by their free time.
-- **Salary rule**: monthly base + teaching hours from roll call × hourly rate.
+- **Salary rule**: monthly base + hours × hourly rate. Teachers: roll-call hours. Page admins: page shifts worked (morning 4 h, afternoon 5 h, evening 4 h). Accountant, payment verifier, content, report: approved Work Hours.
 
 ## Tech stack
 

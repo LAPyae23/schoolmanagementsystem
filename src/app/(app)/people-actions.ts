@@ -38,13 +38,19 @@ export async function createStudent(_prev: FormResult, formData: FormData): Prom
   }
 }
 
+/** Each staff member has exactly one role. */
+function oneRole(formData: FormData): Role | null {
+  const r = str(formData, "role") as Role;
+  return STAFF_ROLES.includes(r) ? r : null;
+}
+
 export async function createStaff(_prev: FormResult, formData: FormData): Promise<FormResult> {
   await requireRole("admin");
-  const roles = formData.getAll("roles").map(String).filter((r): r is Role => STAFF_ROLES.includes(r as Role));
-  if (!roles.length) return { error: "Choose at least one role." };
+  const role = oneRole(formData);
+  if (!role) return { error: "Choose a role." };
   try {
     const u = await newUser(str(formData, "name"), str(formData, "email").toLowerCase(), str(formData, "password"), str(formData, "phone") || null);
-    await db.insert(s.userRoles).values(roles.map((role) => ({ userId: u.id, role })));
+    await db.insert(s.userRoles).values({ userId: u.id, role });
     await saveProfile(u.id, formData);
     revalidatePath("/staff");
     return { ok: `Staff account created for ${u.name}.` };
@@ -75,9 +81,10 @@ async function saveProfile(userId: number, formData: FormData) {
 export async function updateStaff(formData: FormData) {
   await requireRole("admin");
   const userId = Number(formData.get("userId"));
-  const roles = formData.getAll("roles").map(String).filter((r): r is Role => STAFF_ROLES.includes(r as Role));
+  const role = oneRole(formData);
+  if (!role) return;
   await db.delete(s.userRoles).where(eq(s.userRoles.userId, userId));
-  if (roles.length) await db.insert(s.userRoles).values(roles.map((role) => ({ userId, role })));
+  await db.insert(s.userRoles).values({ userId, role });
   await db.update(s.users).set({ active: formData.get("active") === "on" }).where(eq(s.users.id, userId));
   await saveProfile(userId, formData);
   revalidatePath("/staff");

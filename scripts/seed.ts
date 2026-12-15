@@ -48,6 +48,18 @@ async function main() {
   console.log(`Database: ${process.env.DATABASE_URL ? "Neon (DATABASE_URL)" : "local PGlite"}`);
   await migrate();
   console.log("Migrations applied.");
+
+  // One role per person: if anyone still has several roles, keep only the most senior one.
+  await db.execute(sql`
+    delete from user_roles ur using (
+      select user_id, role, row_number() over (
+        partition by user_id order by case role
+          when 'admin' then 1 when 'accountant' then 2 when 'payment_verifier' then 3
+          when 'report_staff' then 4 when 'teacher' then 5 when 'page_admin' then 6
+          when 'content_editor' then 7 else 8 end) as rn
+      from user_roles
+    ) x
+    where ur.user_id = x.user_id and ur.role = x.role and x.rn > 1`);
   if (MIGRATE_ONLY) return;
 
   const existing = await db.execute(sql`select count(*)::int as n from users`);
@@ -59,37 +71,46 @@ async function main() {
 
   const hash = await bcrypt.hash(DEMO_PASSWORD, 10);
 
-  async function addUser(name: string, email: string, roles: s.Role[], phone?: string) {
+  /** Every person has exactly one role. */
+  async function addUser(name: string, email: string, role: s.Role, phone?: string) {
     const [u] = await db.insert(s.users).values({ name, email, passwordHash: hash, phone }).returning();
-    await db.insert(s.userRoles).values(roles.map((role) => ({ userId: u.id, role })));
+    await db.insert(s.userRoles).values({ userId: u.id, role });
     return u;
   }
 
-  /* ---- staff (based on the team skills sheet) ---- */
-  const admin = await addUser("Khin La Pyae Htun", "admin@school.test", ["admin", "teacher"]);
-  const t1 = await addUser("Sensei Aye Aye", "aye@school.test", ["teacher", "page_admin"]);
-  const t2 = await addUser("Sensei Hnin Wai", "hnin@school.test", ["teacher", "content_editor"]);
-  const t3 = await addUser("Sensei Myo Min", "myo@school.test", ["teacher"]);
-  const pa = await addUser("Su Su (Page)", "page@school.test", ["page_admin"]);
-  const acc = await addUser("Zaw Zaw (Accountant)", "account@school.test", ["accountant"]);
-  const pv = await addUser("May Thu (Payment check)", "verify@school.test", ["payment_verifier", "report_staff"]);
+  /* ---- staff: one person = one job ---- */
+  const admin = await addUser("Khin La Pyae Htun", "admin@school.test", "admin");
+  const t1 = await addUser("Sensei Aye Aye", "aye@school.test", "teacher");
+  const t2 = await addUser("Sensei Hnin Wai", "hnin@school.test", "teacher");
+  const t3 = await addUser("Sensei Myo Min", "myo@school.test", "teacher");
+  const t4 = await addUser("Sensei Thida", "thida@school.test", "teacher");
+  const pa = await addUser("Su Su (Page)", "page@school.test", "page_admin");
+  const pa2 = await addUser("Nilar (Page)", "page2@school.test", "page_admin");
+  const ce = await addUser("Ei Ei (Content)", "content@school.test", "content_editor");
+  const acc = await addUser("Zaw Zaw (Accountant)", "account@school.test", "accountant");
+  const pv = await addUser("May Thu (Payment check)", "verify@school.test", "payment_verifier");
+  const rs = await addUser("Hla Hla (Monthly report)", "report@school.test", "report_staff");
 
   await db.insert(s.staffProfiles).values([
-    { userId: admin.id, teachableLevels: "N5,N4,N3", maxStudents: 15, canPlanLecture: true, canPlanExam: true, hourlyRate: 15000, monthlyBase: 300000 },
-    { userId: t1.id, teachableLevels: "N5,N4", maxStudents: 20, canPlanLecture: true, pageChannels: "facebook,viber", hourlyRate: 12000 },
+    { userId: admin.id, monthlyBase: 0 },
+    { userId: t1.id, teachableLevels: "N5,N4", maxStudents: 20, canPlanLecture: true, hourlyRate: 12000 },
     { userId: t2.id, teachableLevels: "N5", maxStudents: 15, hourlyRate: 10000 },
-    { userId: t3.id, teachableLevels: "N5,N4,N3", maxStudents: 12, canPlanLecture: true, canPlanExam: true, hourlyRate: 15000 },
-    { userId: pa.id, pageChannels: "facebook,tiktok,telegram", monthlyBase: 250000 },
-    { userId: acc.id, monthlyBase: 300000 },
-    { userId: pv.id, monthlyBase: 250000 },
+    { userId: t3.id, teachableLevels: "N4,N3", maxStudents: 15, canPlanLecture: true, canPlanExam: true, hourlyRate: 15000 },
+    { userId: t4.id, teachableLevels: "N3", maxStudents: 15, canPlanLecture: true, canPlanExam: true, hourlyRate: 15000 },
+    { userId: pa.id, pageChannels: "facebook,tiktok,telegram", hourlyRate: 2500 },
+    { userId: pa2.id, pageChannels: "facebook,viber", hourlyRate: 2500 },
+    { userId: ce.id, pageChannels: "facebook,tiktok", hourlyRate: 3000 },
+    { userId: acc.id, hourlyRate: 3500 },
+    { userId: pv.id, hourlyRate: 3000 },
+    { userId: rs.id, hourlyRate: 3000 },
   ]);
 
   const avail: { userId: number; dayOfWeek: number; shift: s.Shift }[] = [];
   for (let d = 0; d < 7; d++) {
     avail.push({ userId: pa.id, dayOfWeek: d, shift: "morning" });
     avail.push({ userId: pa.id, dayOfWeek: d, shift: "afternoon" });
-    avail.push({ userId: t1.id, dayOfWeek: d, shift: "evening" });
-    if (d % 2 === 0) avail.push({ userId: admin.id, dayOfWeek: d, shift: "evening" });
+    avail.push({ userId: pa2.id, dayOfWeek: d, shift: "afternoon" });
+    avail.push({ userId: pa2.id, dayOfWeek: d, shift: "evening" });
   }
   await db.insert(s.staffAvailability).values(avail);
 
@@ -109,7 +130,7 @@ async function main() {
     .values([
       { courseId: cN5.id, teacherId: t1.id, name: "N5 Batch 7 (Evening)", schedule: "Mon / Wed / Fri 7:00-9:00 PM", meetLink: "https://meet.google.com/", startDate: iso(start) },
       { courseId: cN4.id, teacherId: t3.id, name: "N4 Batch 3 (Weekend)", schedule: "Sat / Sun 9:00-11:00 AM", meetLink: "https://meet.google.com/", startDate: iso(start) },
-      { courseId: cN3.id, teacherId: admin.id, name: "N3 Batch 1", schedule: "Tue / Thu 7:00-9:00 PM", meetLink: "https://meet.google.com/", startDate: iso(start) },
+      { courseId: cN3.id, teacherId: t4.id, name: "N3 Batch 1", schedule: "Tue / Thu 7:00-9:00 PM", meetLink: "https://meet.google.com/", startDate: iso(start) },
     ])
     .returning();
 
@@ -131,7 +152,7 @@ async function main() {
           ? { attend: 0.75, hw: 0.7, score: 62, late: 0.2, payDelay: 7 } // average
           : { attend: 0.45, hw: 0.35, score: 45, late: 0.45, payDelay: 25 }; // at risk
     profiles.push(p);
-    const u = await addUser(names[i], `student${i + 1}@school.test`, ["student"], `09${String(400000000 + i * 7919).slice(0, 9)}`);
+    const u = await addUser(names[i], `student${i + 1}@school.test`, "student", `09${String(400000000 + i * 7919).slice(0, 9)}`);
     studentIds.push(u.id);
     const cls = classRows[i % 3];
     const level = (["N5", "N4", "N3"] as const)[i % 3];
@@ -232,12 +253,33 @@ async function main() {
     { category: "Books & materials", amount: 85000, date: iso(addDays(lastMonth, -3)), recordedBy: acc.id },
     { category: "Internet", amount: 45000, date: iso(addDays(lastMonth, -12)), recordedBy: acc.id },
   ]);
-  const ym = (d: Date) => iso(d).slice(0, 7);
-  await db.insert(s.salaries).values([
-    { staffId: t1.id, month: ym(lastMonth), hours: 26, amount: 26 * 12000, paid: true, paidAt: new Date() },
-    { staffId: t3.id, month: ym(lastMonth), hours: 16, amount: 16 * 15000, paid: true, paidAt: new Date() },
-    { staffId: pa.id, month: ym(lastMonth), hours: 0, amount: 250000, paid: true, paidAt: new Date() },
-  ]);
+  /* ---- page shifts (last 60 days + next 7): Su Su mornings, afternoons alternate, Nilar evenings ---- */
+  const shiftRows: { date: string; shift: s.Shift; staffId: number }[] = [];
+  for (let d = -60; d < 7; d++) {
+    const day = iso(addDays(new Date(), d));
+    shiftRows.push({ date: day, shift: "morning", staffId: pa.id });
+    shiftRows.push({ date: day, shift: "afternoon", staffId: d % 2 === 0 ? pa.id : pa2.id });
+    shiftRows.push({ date: day, shift: "evening", staffId: pa2.id });
+  }
+  await db.insert(s.pageShifts).values(shiftRows);
+
+  /* ---- work hours for office staff (approved in the past, a few waiting this week) ---- */
+  const logRows: { staffId: number; date: string; shift: s.Shift | null; hours: number; note: string; status: "approved" | "pending" }[] = [];
+  const office = [
+    { id: acc.id, days: [1, 3, 5], note: "Recorded payments and expenses" },
+    { id: pv.id, days: [1, 2, 3, 4, 5], note: "Checked KPay / Wave screenshots" },
+    { id: ce.id, days: [2, 4, 6], note: "Made posts and TikTok video" },
+    { id: rs.id, days: [5], note: "Weekly report" },
+  ];
+  for (let d = -60; d <= 0; d++) {
+    const dt = addDays(new Date(), d);
+    for (const o of office) {
+      if (!o.days.includes(dt.getDay())) continue;
+      const full = rand() < 0.6;
+      logRows.push({ staffId: o.id, date: iso(dt), shift: full ? "afternoon" : null, hours: full ? 5 : 2 + Math.round(rand() * 4) / 2, note: o.note, status: d > -3 ? "pending" : "approved" });
+    }
+  }
+  if (logRows.length) await db.insert(s.workLogs).values(logRows);
 
   /* ---- inquiries from the 4 channels ---- */
   const channels = ["facebook", "viber", "tiktok", "telegram"] as const;
@@ -251,20 +293,20 @@ async function main() {
       interestedLevel: pick(["N5", "N5", "N4", "N3"] as const),
       message: pick(["Fee ဘယ်လောက်လဲ", "N5 class ဘယ်တော့စမလဲ", "Online ပဲလား", "အချိန်ဇယား သိချင်ပါတယ်"]),
       status: pick(statuses),
-      handledBy: pick([pa.id, t1.id]),
+      handledBy: pick([pa.id, pa2.id]),
       createdAt: addDays(new Date(), -Math.floor(rand() * 60)),
     });
   }
   await db.insert(s.inquiries).values(inq);
 
   await db.insert(s.contentPosts).values([
-    { title: "N5 new batch announcement", channel: "facebook", status: "posted", plannedDate: iso(addDays(new Date(), -7)), ownerId: t2.id },
-    { title: "Hiragana in 60 seconds (video)", channel: "tiktok", status: "draft", plannedDate: iso(addDays(new Date(), 3)), ownerId: t2.id },
-    { title: "Student success story", channel: "facebook", status: "idea", ownerId: t2.id },
+    { title: "N5 new batch announcement", channel: "facebook", status: "posted", plannedDate: iso(addDays(new Date(), -7)), ownerId: ce.id },
+    { title: "Hiragana in 60 seconds (video)", channel: "tiktok", status: "draft", plannedDate: iso(addDays(new Date(), 3)), ownerId: ce.id },
+    { title: "Student success story", channel: "facebook", status: "idea", ownerId: ce.id },
   ]);
 
   console.log(`Demo data created. All demo accounts use the password "${DEMO_PASSWORD}".`);
-  console.log("  admin@school.test, aye@school.test (teacher+page), account@school.test, verify@school.test, page@school.test, student1@school.test");
+  console.log("  admin@ (admin), aye@ (teacher), page@ (page admin), content@, account@, verify@, report@, student1@  (all @school.test)");
 }
 
 main()

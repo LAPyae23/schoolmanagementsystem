@@ -19,12 +19,13 @@ function ProfileFields({ p, roles, shifts, days }: { p?: typeof s.staffProfiles.
   return (
     <>
       <div>
-        <div className="label">Roles (one person can have many)</div>
+        <div className="label">Role (one per person)</div>
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {STAFF_ROLES.map((r) => (
-            <label key={r} className="flex items-center gap-1 text-sm"><input type="checkbox" name="roles" value={r} defaultChecked={roles?.includes(r)} className="accent-brand-600" />{ROLE_LABELS[r]}</label>
+            <label key={r} className="flex items-center gap-1 text-sm"><input type="radio" name="role" value={r} required defaultChecked={roles?.[0] === r} className="accent-brand-600" />{ROLE_LABELS[r]}</label>
           ))}
         </div>
+        <p className="mt-1 text-xs text-zinc-500">Fill only the parts below that match the role: levels for teachers, channels for page admins.</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
         <div>

@@ -1,18 +1,49 @@
 /**
- * Role regression test for the LOCAL app (npm run dev, fresh `npm run db:seed`).
- * It signs dev session cookies, so it only works against a local server without SESSION_SECRET.
- *   node scripts/role-test.mjs            (BASE defaults to http://127.0.0.1:3000)
+ * Role regression test (fresh seed data needed).
+ *   node scripts/role-test.mjs                       local dev server: signs dev session cookies
+ *   BASE=https://<demo-site> LOGIN=password123 node scripts/role-test.mjs
+ *                                                    a deployed DEMO site: logs in with the seed accounts
+ * It writes test rows (RT-...), so never point it at the live school site.
  */
 import { SignJWT } from "jose";
 
 const BASE = process.env.BASE ?? "http://127.0.0.1:3000";
 const key = new TextEncoder().encode("dev-only-secret-change-me-dev-only-secret");
-const U = { admin: 1, aye: 2, hnin: 3, myo: 4, thida: 5, page: 6, page2: 7, content: 8, acc: 9, pv: 10, rs: 11, stu: 12 };
+const LOGIN = process.env.LOGIN;
+const U = LOGIN
+  ? Object.fromEntries(Object.entries({ admin: "admin", aye: "aye", hnin: "hnin", myo: "myo", thida: "thida", page: "page", page2: "page2", content: "content", acc: "account", pv: "verify", rs: "report", stu: "student1" }).map(([k, v]) => [k, `${v}@school.test`]))
+  : { admin: 1, aye: 2, hnin: 3, myo: 4, thida: 5, page: 6, page2: 7, content: 8, acc: 9, pv: 10, rs: 11, stu: 12 };
 
+/** Log in through the real login form and keep the session cookie. */
+async function login(email) {
+  const h = await (await fetchRetry(BASE + "/login")).text();
+  const f = h.match(/<form[^>]*>([\s\S]*?)<\/form>/)[1];
+  const fd = new FormData();
+  for (const m of f.matchAll(/<input type="hidden" name="([^"]+)"(?: value="([^"]*)")?/g)) fd.append(m[1], (m[2] ?? "").replace(/&quot;/g, '"').replace(/&amp;/g, "&"));
+  fd.append("email", email);
+  fd.append("password", LOGIN);
+  const r = await fetchRetry(BASE + "/login", { method: "POST", body: fd, redirect: "manual" });
+  const c = (r.headers.get("set-cookie") ?? "").match(/session=([^;]+)/);
+  if (!c) throw new Error(`login failed for ${email} (status ${r.status})`);
+  return c[1];
+}
 const tokens = {};
-const tok = async (id) => (tokens[id] ??= await new SignJWT({ userId: id, name: "t", roles: [] }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("1h").sign(key));
+const tok = async (id) =>
+  (tokens[id] ??= LOGIN ? await login(id) : await new SignJWT({ userId: id, name: "t", roles: [] }).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime("1h").sign(key));
+/** fetch, retried when the connection could not even be opened (nothing was sent, so a retry is safe). */
+async function fetchRetry(url, init) {
+  for (let i = 0; ; i++) {
+    try {
+      return await fetch(url, init);
+    } catch (e) {
+      const why = String(e.cause?.code ?? e.cause?.message ?? "");
+      if (i >= 4 || !/CONNECT_TIMEOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|before secure TLS/.test(why)) throw e;
+      await new Promise((r) => setTimeout(r, 2000 * (i + 1)));
+    }
+  }
+}
 const req = async (id, path, init = {}) =>
-  fetch(BASE + path, { ...init, redirect: "manual", headers: { ...(init.headers ?? {}), ...(id ? { cookie: "session=" + (await tok(id)) } : {}) } });
+  fetchRetry(BASE + path, { ...init, redirect: "manual", headers: { ...(init.headers ?? {}), ...(id ? { cookie: "session=" + (await tok(id)) } : {}) } });
 const html = async (id, path) => (await req(id, path)).text();
 const text = (h) => h.replace(/<script[\s\S]*?<\/script>/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
@@ -41,6 +72,10 @@ const post = async (id, path, f, data = {}) => {
   const r = await req(id, path, { method: "POST", body: fd });
   return { status: r.status, loc: decodeURIComponent(r.headers.get("location") ?? "") };
 };
+
+const firstClass = async (who) => Number((await html(U[who], "/classes")).match(/href="\/classes\/(\d+)"/)[1]);
+const C1 = await firstClass("aye"); // Sensei Aye Aye's class (N5)
+const C2 = await firstClass("myo"); // Sensei Myo Min's class (N4)
 
 let pass = 0, fail = 0;
 const check = (name, ok, extra = "") => {
@@ -103,25 +138,26 @@ check("negative payment refused", !text(await html(U.admin, "/payments")).includ
 
 /* ---------------- 4. homework: teacher -> student -> teacher ---------------- */
 section("4. Homework flow (teacher -> student -> teacher)");
-const hwForm = await form(U.aye, "/classes/1?tab=homework", (f) => f.btn.includes("Post homework"));
-await post(U.aye, "/classes/1", hwForm, { title: "RT-HW", description: "test", deadline: `${today}T23:59`, maxScore: 50 });
-check("teacher posts homework", text(await html(U.aye, "/classes/1?tab=homework")).includes("RT-HW"));
-const hwOther = await post(U.myo, "/classes/1", hwForm, { title: "RT-HW-OTHER", deadline: `${today}T23:59` });
-check("other teacher cannot post to this class", !text(await html(U.admin, "/classes/1?tab=homework")).includes("RT-HW-OTHER"), `status ${hwOther.status}`);
+const HW = "RT-HW-" + Date.now(); // unique per run, so the test can run again on the same data
+const hwForm = await form(U.aye, `/classes/${C1}?tab=homework`, (f) => f.btn.includes("Post homework"));
+await post(U.aye, `/classes/${C1}`, hwForm, { title: HW, description: "test", deadline: `${today}T23:59`, maxScore: 50 });
+check("teacher posts homework", text(await html(U.aye, `/classes/${C1}?tab=homework`)).includes(HW));
+const hwOther = await post(U.myo, `/classes/${C1}`, hwForm, { title: HW + "-OTHER", deadline: `${today}T23:59` });
+check("other teacher cannot post to this class", !text(await html(U.admin, `/classes/${C1}?tab=homework`)).includes(HW + "-OTHER"), `status ${hwOther.status}`);
 const myPage = await html(U.stu, "/my");
-const inClass1 = text(myPage).includes("RT-HW");
+const inClass1 = text(myPage).includes(HW);
 check("student of class 1 sees the homework", inClass1);
-const subForm = forms(myPage.split("RT-HW")[1] ?? "").find((f) => f.btn.includes("Submit"));
+const subForm = forms(myPage.split(HW)[1] ?? "").find((f) => f.btn.includes("Submit"));
 await post(U.stu, "/my", subForm, { answer: "RT-ANSWER" });
 check("student submits", text(await html(U.stu, "/my")).includes("Waiting for grade"));
-const gradeArea = (await html(U.aye, "/classes/1?tab=homework")).split("RT-HW")[1] ?? "";
+const gradeArea = (await html(U.aye, `/classes/${C1}?tab=homework`)).split(HW)[1] ?? "";
 const gForm = forms(gradeArea).find((f) => f.fields.submissionId);
-r = await post(U.aye, "/classes/1", gForm, { score: 70, feedback: "RT-OVER" });
-check("score above max (70/50) refused", !text(await html(U.aye, "/classes/1?tab=homework")).includes("RT-OVER"));
-r = await post(U.myo, "/classes/1", gForm, { score: 1, feedback: "RT-IDOR" });
-r = await post(U.myo, "/classes/2", gForm, { classId: 2, score: 1, feedback: "RT-IDOR" });
-check("other teacher cannot grade it", !(await html(U.admin, "/classes/1?tab=homework")).includes("RT-IDOR"));
-await post(U.aye, "/classes/1", gForm, { score: 45, feedback: "RT-GOOD" });
+r = await post(U.aye, `/classes/${C1}`, gForm, { score: 70, feedback: "RT-OVER" });
+check("score above max (70/50) refused", !text(await html(U.aye, `/classes/${C1}?tab=homework`)).includes("RT-OVER"));
+r = await post(U.myo, `/classes/${C1}`, gForm, { score: 1, feedback: "RT-IDOR" });
+r = await post(U.myo, `/classes/${C2}`, gForm, { classId: C2, score: 1, feedback: "RT-IDOR" });
+check("other teacher cannot grade it", !(await html(U.admin, `/classes/${C1}?tab=homework`)).includes("RT-IDOR"));
+await post(U.aye, `/classes/${C1}`, gForm, { score: 45, feedback: "RT-GOOD" });
 const myAfter = text(await html(U.stu, "/my"));
 check("student sees 45/50 and feedback", /45 ?\/ ?50/.test(myAfter) && myAfter.includes("RT-GOOD"));
 await post(U.stu, "/my", subForm, { answer: "RT-CHANGED" });
@@ -130,12 +166,12 @@ check("graded homework cannot be resubmitted", /45 ?\/ ?50/.test(myFinal) && !my
 
 /* ---------------- 5. roll call -> teaching hours -> salary ---------------- */
 section("5. Roll call and teacher salary");
-const rcForm = await form(U.aye, "/classes/1?tab=attendance", (f) => f.btn.includes("Save roll call"));
-const studentIds = [...(await html(U.aye, "/classes/1?tab=attendance")).matchAll(/name="st_(\d+)"/g)].map((m) => m[1]);
+const rcForm = await form(U.aye, `/classes/${C1}?tab=attendance`, (f) => f.btn.includes("Save roll call"));
+const studentIds = [...(await html(U.aye, `/classes/${C1}?tab=attendance`)).matchAll(/name="st_(\d+)"/g)].map((m) => m[1]);
 const marks = Object.fromEntries([...new Set(studentIds)].map((id, i) => [`st_${id}`, i === 0 ? "absent" : "present"]));
-r = await post(U.aye, "/classes/1", rcForm, { date: today, topic: "RT-LESSON", hours: 2, ...marks, st_999999: "present" });
+r = await post(U.aye, `/classes/${C1}`, rcForm, { date: today, topic: "RT-LESSON", hours: 2, ...marks, st_999999: "present" });
 check("teacher saves roll call", r.loc.includes("saved="));
-check("report staff cannot save roll call", (await post(U.rs, "/classes/1", rcForm, { date: today, hours: 2, ...marks })).status === 303);
+check("report staff cannot save roll call", (await post(U.rs, `/classes/${C1}`, rcForm, { date: today, hours: 2, ...marks })).status === 303);
 
 /* ---------------- 6. work hours -> admin approve ---------------- */
 section("6. Work hours (office staff -> admin)");
@@ -276,7 +312,7 @@ d = await dash("aye");
 check("teacher: no school-wide totals", !d.t.includes("Active students"));
 const ayeClass = text(await html(U.aye, "/classes"));
 check("teacher: my students = her class size", stat(d.t, "My students") === Number((ayeClass.match(/N5 Batch 7 \(Evening\).*? (\d+)\s*$/) ?? ayeClass.match(/20 Oct 2026 (\d+)/) ?? [])[1]), `${stat(d.t, "My students")}`);
-const ayeHw = text(await html(U.aye, "/classes/1?tab=homework"));
+const ayeHw = text(await html(U.aye, `/classes/${C1}?tab=homework`));
 const toGradeSum = [...ayeHw.matchAll(/(\d+) to grade/g)].reduce((a, m) => a + Number(m[1]), 0);
 check("teacher: homework to grade = class page", stat(d.t, "Homework to grade") === toGradeSum, `${stat(d.t, "Homework to grade")} vs ${toGradeSum}`);
 const finAye = text(await html(U.acc, "/finance")).split("Sensei Aye Aye")[1] ?? "";

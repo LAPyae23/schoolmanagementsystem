@@ -1,0 +1,4 @@
+.pglite
+.env*
+.next
+node_modules

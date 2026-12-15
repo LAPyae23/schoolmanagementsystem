@@ -9,7 +9,8 @@
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/seed.ts --migrate-only",
-    "db:seed": "tsx scripts/seed.ts"
+    "db:seed": "tsx scripts/seed.ts",
+    "vercel-build": "tsx scripts/seed.ts && next build"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

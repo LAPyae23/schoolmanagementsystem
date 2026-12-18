@@ -292,6 +292,12 @@ check("homework with max score -5 refused", r.status < 500 && !text(await html(U
 const expBad = await form(U.acc, "/finance", (f) => f.btn.includes("Add expense"));
 r = await post(U.acc, "/finance", expBad, { category: "Other", amount: 99999999999, date: today, note: "RT-HUGE" });
 check("expense of 99,999,999,999 Ks refused", r.status < 500 && !text(await html(U.acc, "/finance")).includes("RT-HUGE"));
+const selfForm = forms(await html(U.admin, "/staff")).find((f) => f.fields.userId && /<input[^>]*checked[^>]*value="admin"|<input[^>]*value="admin"[^>]*checked/.test(f.body));
+if (selfForm) {
+  const fdSelf = { ...selfForm.fields, role: "admin" }; // "active" left out = unticked
+  await post(U.admin, "/staff", selfForm, fdSelf);
+  check("admin cannot deactivate themself (no lock-out)", (await req(U.admin, "/dashboard")).status === 200);
+} else check("admin's own staff form found", false);
 
 
 /* ---------------- 11. dashboards ---------------- */

@@ -14,6 +14,10 @@ const STAFF_ROLES: Role[] = ["admin", "teacher", "page_admin", "content_editor",
 export type FormResult = { ok?: string; error?: string } | undefined;
 
 async function newUser(name: string, email: string, password: string, phone: string | null) {
+  name = name.slice(0, 100);
+  if (!name) throw new Error("Enter a name.");
+  if (email.length > 200 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email)) throw new Error("Enter a real email address.");
+  if (phone && phone.length > 30) throw new Error("Phone number is too long.");
   const [exists] = await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.email, email));
   if (exists) throw new Error("This email is already used.");
   if (password.length < 8) throw new Error("Password must be at least 8 characters.");
@@ -29,9 +33,14 @@ export async function createStudent(_prev: FormResult, formData: FormData): Prom
   try {
     const u = await newUser(str(formData, "name"), str(formData, "email").toLowerCase(), str(formData, "password"), str(formData, "phone") || null);
     await db.insert(s.userRoles).values({ userId: u.id, role: "student" });
-    await db.insert(s.studentProfiles).values({ userId: u.id, level: (str(formData, "level") || "N5") as Level, guardianPhone: str(formData, "guardianPhone") || null });
+    await db.insert(s.studentProfiles).values({
+      userId: u.id,
+      level: (oneOf(formData.get("level"), ["N5", "N4", "N3", "N2", "N1"] as const) ?? "N5") as Level,
+      guardianPhone: str(formData, "guardianPhone").slice(0, 30) || null,
+    });
     const classId = Number(formData.get("classId") ?? 0);
-    if (classId) await db.insert(s.enrollments).values({ studentId: u.id, classId });
+    const [cls] = classId ? await db.select({ id: s.classes.id }).from(s.classes).where(eq(s.classes.id, classId)) : [];
+    if (cls) await db.insert(s.enrollments).values({ studentId: u.id, classId: cls.id });
     revalidatePath("/students");
     return { ok: `Student account created for ${u.name}.` };
   } catch (e) {
@@ -80,10 +89,12 @@ async function saveProfile(userId: number, formData: FormData) {
 }
 
 export async function updateStaff(formData: FormData) {
-  await requireRole("admin");
+  const me = await requireRole("admin");
   const userId = Number(formData.get("userId"));
   const role = oneRole(formData);
   if (!role) return;
+  // the admin cannot lock themself out: no removing their own admin role, no deactivating themself
+  if (userId === me.id && (role !== "admin" || formData.get("active") !== "on")) return;
   await db.delete(s.userRoles).where(eq(s.userRoles.userId, userId));
   await db.insert(s.userRoles).values({ userId, role });
   await db.update(s.users).set({ active: formData.get("active") === "on" }).where(eq(s.users.id, userId));

@@ -67,7 +67,8 @@ for (const [id, pages] of Object.entries(PAGES)) {
       }));
       // checkboxes and radios keep what the page shows (unticking "Active" is a real choice, not bad input)
       const ticked = all.filter((f) => f.name && (f.type === "checkbox" || f.type === "radio") && f.checked);
-      const fields = all.filter((f) => f.name && !f.name.startsWith("$") && !["hidden", "password", "checkbox", "radio"].includes(f.type));
+      const fields = all.filter((f) => f.name && !f.name.startsWith("$") && !["hidden", "password", "checkbox", "radio"].includes(f.type) && f.name !== "password");
+      if (all.some((f) => f.name === "password")) continue; // never reset real passwords with junk
       if (!fields.length) continue; // a plain button (Mark paid, Approve...) has nothing to type into
       for (const [bi, bad] of BAD.entries()) {
         const fd = new FormData();

@@ -91,7 +91,7 @@ export default async function StaffPage() {
                 </form>
                 <form action={resetPassword} className="mt-3 flex gap-2">
                   <input type="hidden" name="userId" value={u.id} />
-                  <input name="password" className="input" placeholder="New password (min 8)" minLength={8} required />
+                  <input name="password" type="password" className="input" placeholder="New password (8-72)" minLength={8} maxLength={72} required autoComplete="new-password" />
                   <button className="btn-secondary shrink-0">Reset password</button>
                 </form>
               </details>
@@ -103,7 +103,7 @@ export default async function StaffPage() {
           <input name="name" className="input" placeholder="Name" required />
           <input name="email" type="email" className="input" placeholder="Email (login)" required />
           <div className="grid grid-cols-2 gap-2">
-            <input name="password" className="input" placeholder="Password (min 8)" required minLength={8} />
+            <input name="password" type="password" className="input" placeholder="Password (8-72)" required minLength={8} maxLength={72} autoComplete="new-password" />
             <input name="phone" className="input" placeholder="Phone / Viber" />
           </div>
           <ProfileFields />

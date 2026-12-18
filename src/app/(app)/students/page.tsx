@@ -56,7 +56,7 @@ export default async function StudentsPage() {
             <h2 className="h2">New student</h2>
             <input name="name" className="input" placeholder="Full name" required />
             <input name="email" type="email" className="input" placeholder="Email (login)" required />
-            <input name="password" type="text" className="input" placeholder="First password (min 8)" required minLength={8} />
+            <input name="password" type="text" className="input" placeholder="First password (8-72)" required minLength={8} maxLength={72} />
             <div className="grid grid-cols-2 gap-2">
               <input name="phone" className="input" placeholder="Phone" />
               <input name="guardianPhone" className="input" placeholder="Guardian phone" />

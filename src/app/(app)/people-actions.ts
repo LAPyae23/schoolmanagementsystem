@@ -21,6 +21,7 @@ async function newUser(name: string, email: string, password: string, phone: str
   const [exists] = await db.select({ id: s.users.id }).from(s.users).where(eq(s.users.email, email));
   if (exists) throw new Error("This email is already used.");
   if (password.length < 8) throw new Error("Password must be at least 8 characters.");
+  if (password.length > 72) throw new Error("Password can be at most 72 characters.");
   const [u] = await db
     .insert(s.users)
     .values({ name, email, phone, passwordHash: await bcrypt.hash(password, 10) })
@@ -105,7 +106,7 @@ export async function updateStaff(formData: FormData) {
 export async function resetPassword(formData: FormData) {
   await requireRole("admin");
   const pw = str(formData, "password");
-  if (pw.length < 8) return;
+  if (pw.length < 8 || pw.length > 72) return; // bcrypt only reads the first 72 characters
   await db.update(s.users).set({ passwordHash: await bcrypt.hash(pw, 10) }).where(eq(s.users.id, Number(formData.get("userId"))));
   revalidatePath("/staff");
   revalidatePath("/students");

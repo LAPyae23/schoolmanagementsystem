@@ -3,7 +3,8 @@ import { db, schema as s } from "@/db";
 import { hasRole, requireRole } from "@/lib/auth";
 import { today } from "@/lib/format";
 import { PageHeader } from "@/components/ui";
-import { autoSchedule } from "./actions";
+import { PendingButton, ShiftSelect } from "@/components/shift-cell";
+import { autoSchedule, setShift } from "./actions";
 
 const SHIFTS = [["morning", "Morning 8-12"], ["afternoon", "Afternoon 12-5"], ["evening", "Evening 5-9"]] as const;
 
@@ -24,12 +25,22 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
     .innerJoin(s.users, eq(s.users.id, s.pageShifts.staffId))
     .where(and(gte(s.pageShifts.date, startStr), lt(s.pageShifts.date, new Date(new Date(end).getTime() + 86400000).toISOString().slice(0, 10))));
 
+  const isAdmin = hasRole(user, "admin");
+  const pageAdmins = isAdmin
+    ? await db
+        .select({ id: s.users.id, name: s.users.name })
+        .from(s.users)
+        .innerJoin(s.userRoles, and(eq(s.userRoles.userId, s.users.id), eq(s.userRoles.role, "page_admin")))
+        .where(eq(s.users.active, true))
+        .orderBy(s.users.name)
+    : [];
+
   return (
     <div>
       <PageHeader title="Page Shifts" mm="Page စာဖြေ အလှည့်ဇယား (အားတဲ့အချိန်အလိုက်)">
         <form className="flex gap-2"><input type="date" name="start" defaultValue={startStr} className="input" /><button className="btn-secondary">Show week</button></form>
-        {hasRole(user, "admin") && (
-          <form action={autoSchedule}><input type="hidden" name="start" value={startStr} /><button className="btn">Auto-schedule this week</button></form>
+        {isAdmin && (
+          <form action={autoSchedule}><input type="hidden" name="start" value={startStr} /><PendingButton busy="Scheduling...">Auto-schedule this week</PendingButton></form>
         )}
       </PageHeader>
       <div className="card overflow-x-auto">
@@ -44,7 +55,13 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
                   const r = rows.find((x) => x.sh.date === iso && x.sh.shift === key);
                   return (
                     <td key={iso} className={r ? (r.sh.staffId === user.id ? "bg-brand-50 font-medium text-brand-700" : "") : "text-red-500"}>
-                      {r ? r.name : "—"}
+                      {isAdmin ? (
+                        <form action={setShift}>
+                          <input type="hidden" name="date" value={iso} />
+                          <input type="hidden" name="shift" value={key} />
+                          <ShiftSelect value={r?.sh.staffId ?? null} people={pageAdmins} />
+                        </form>
+                      ) : r ? r.name : "—"}
                     </td>
                   );
                 })}
@@ -53,7 +70,7 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/shifts">)
           </tbody>
         </table>
         <p className="mt-3 text-xs text-zinc-500">
-          Algorithm: for each day and shift, pick a page admin who said they are free then, choosing the one with the fewest shifts so far (fair rotation). Red “—” means nobody is free; ask the team to update their free time.
+          Algorithm: for each day and shift, pick a page admin who said they are free then, choosing the one with the fewest shifts so far (fair rotation). Red “—” means nobody is free; ask the team to update their free time.{isAdmin && " Admin: click a name to change who works that shift."}
         </p>
       </div>
     </div>

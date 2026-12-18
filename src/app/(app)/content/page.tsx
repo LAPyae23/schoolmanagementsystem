@@ -2,7 +2,7 @@ import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { requireRole } from "@/lib/auth";
-import { fmtDate, oneOf } from "@/lib/format";
+import { clip, fmtDate, isoDate, oneOf } from "@/lib/format";
 import { PageHeader, Badge } from "@/components/ui";
 
 const COLUMNS = ["idea", "draft", "review", "posted"] as const;
@@ -10,13 +10,13 @@ const COLUMNS = ["idea", "draft", "review", "posted"] as const;
 async function addPost(formData: FormData) {
   "use server";
   const user = await requireRole("admin", "content_editor");
-  const title = String(formData.get("title") ?? "").trim();
+  const title = clip(formData.get("title"), 200);
   if (!title) return; // a post needs a real title
   await db.insert(s.contentPosts).values({
     title,
     channel: oneOf(formData.get("channel"), ["facebook", "tiktok", "viber", "telegram"] as const) ?? "facebook",
-    plannedDate: String(formData.get("plannedDate") ?? "") || null,
-    note: String(formData.get("note") ?? "").trim() || null,
+    plannedDate: isoDate(formData.get("plannedDate")),
+    note: clip(formData.get("note"), 500) || null,
     ownerId: user.id,
   });
   revalidatePath("/content");

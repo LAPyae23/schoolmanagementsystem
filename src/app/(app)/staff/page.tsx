@@ -32,7 +32,7 @@ function ProfileFields({ p, roles, shifts, days }: { p?: typeof s.staffProfiles.
           <div className="label">Teachable levels</div>
           <div className="flex gap-3">{LEVELS.map((l) => <label key={l} className="flex items-center gap-1 text-sm"><input type="checkbox" name="levels" value={l} defaultChecked={lv.includes(l)} />{l}</label>)}</div>
         </div>
-        <div><div className="label">Max students</div><input name="maxStudents" type="number" defaultValue={p?.maxStudents ?? 0} className="input" /></div>
+        <div><div className="label">Max students</div><input name="maxStudents" type="number" min={0} max={1000} defaultValue={p?.maxStudents ?? 0} className="input" /></div>
       </div>
       <div className="flex gap-4 text-sm">
         <label className="flex items-center gap-1"><input type="checkbox" name="canPlanLecture" defaultChecked={p?.canPlanLecture} />Can plan lectures</label>
@@ -48,8 +48,8 @@ function ProfileFields({ p, roles, shifts, days }: { p?: typeof s.staffProfiles.
         <div className="mt-1 flex flex-wrap gap-3">{DAYS.map((d, i) => <label key={d} className="flex items-center gap-1 text-xs"><input type="checkbox" name="days" value={i} defaultChecked={days ? days.includes(i) : true} />{d}</label>)}</div>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <div><div className="label">Hourly rate (Ks)</div><input name="hourlyRate" type="number" defaultValue={p?.hourlyRate ?? 0} className="input" /></div>
-        <div><div className="label">Monthly base salary (Ks)</div><input name="monthlyBase" type="number" defaultValue={p?.monthlyBase ?? 0} className="input" /></div>
+        <div><div className="label">Hourly rate (Ks)</div><input name="hourlyRate" type="number" min={0} defaultValue={p?.hourlyRate ?? 0} className="input" /></div>
+        <div><div className="label">Monthly base salary (Ks)</div><input name="monthlyBase" type="number" min={0} defaultValue={p?.monthlyBase ?? 0} className="input" /></div>
       </div>
     </>
   );

@@ -4,20 +4,22 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, schema as s } from "@/db";
 import { hasRole, requireRole } from "@/lib/auth";
+import { clip, isoDate, numIn, today } from "@/lib/format";
 
 export async function recordPayment(formData: FormData) {
   const user = await requireRole("admin", "accountant", "payment_verifier");
   const classId = Number(formData.get("classId") ?? 0) || null;
-  const amount = Number(formData.get("amount"));
+  const amount = numIn(formData.get("amount"), 1, 1_000_000_000); // a positive amount
   const studentId = Number(formData.get("studentId"));
-  if (!Number.isFinite(amount) || amount <= 0 || !studentId) return; // amount must be a positive number
+  const paidAt = isoDate(formData.get("paidAt")) ?? today();
+  if (amount == null || !studentId || paidAt > today()) return;
   await db.insert(s.payments).values({
     studentId,
     classId,
-    amount,
-    method: String(formData.get("method") ?? "KPay"),
-    reference: String(formData.get("reference") ?? "").trim() || null,
-    paidAt: String(formData.get("paidAt")),
+    amount: Math.round(amount),
+    method: clip(formData.get("method") ?? "KPay", 50) || "KPay",
+    reference: clip(formData.get("reference"), 200) || null,
+    paidAt,
     recordedBy: user.id,
   });
   revalidatePath("/payments");

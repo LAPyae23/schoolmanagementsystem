@@ -4,18 +4,20 @@ import { and, eq, gte, lt } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, schema as s } from "@/db";
 import { requireRole } from "@/lib/auth";
-import { monthRange, safeMonth } from "@/lib/format";
+import { clip, isoDate, monthRange, numIn, oneOf, safeMonth, today } from "@/lib/format";
 import { SHIFT_INFO } from "@/lib/shifts";
 
 export async function addExpense(formData: FormData) {
   const user = await requireRole("admin", "accountant");
-  const amount = Number(formData.get("amount"));
-  if (!Number.isFinite(amount) || amount <= 0) return; // amount must be a positive number
+  const amount = numIn(formData.get("amount"), 1, 1_000_000_000); // a positive amount, at most 1,000,000,000 Ks
+  const category = oneOf(formData.get("category"), ["Facebook Ads", "Zoom subscription", "Books & materials", "Internet", "Printing", "Other"] as const);
+  const date = isoDate(formData.get("date")) ?? today();
+  if (amount == null || !category) return;
   await db.insert(s.expenses).values({
-    category: String(formData.get("category")),
-    amount,
-    note: String(formData.get("note") ?? "").trim() || null,
-    date: String(formData.get("date")),
+    category,
+    amount: Math.round(amount),
+    note: clip(formData.get("note"), 500) || null,
+    date,
     recordedBy: user.id,
   });
   revalidatePath("/finance");

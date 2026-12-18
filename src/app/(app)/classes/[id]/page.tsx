@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { and, desc, eq, inArray, notInArray } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { hasRole, requireRole } from "@/lib/auth";
-import { fmtDate, fmtDateTime, pct, today } from "@/lib/format";
+import { fmtDate, fmtDateTime, isoDate, pct, today } from "@/lib/format";
 import { PageHeader, Badge, statusColor, Empty } from "@/components/ui";
 import {
   createAssignment, createLesson, createTest, enrollStudent, gradeSubmission, saveAttendance, setEnrollmentStatus,
@@ -50,7 +50,7 @@ export default async function ClassPage({ params, searchParams }: PageProps<"/cl
         <Link href="/classes" className="btn-secondary">All classes</Link>
       </PageHeader>
 
-      <div className="mb-5 flex gap-1 overflow-x-auto border-b border-zinc-200">
+      <div className="mb-5 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-zinc-200">
         {TABS.map(([key, label]) => (
           <Link key={key} href={`/classes/${classId}?tab=${key}`}
             className={`-mb-px border-b-2 px-4 py-2 text-sm ${tab === key ? "border-brand-600 font-medium text-brand-700" : "border-transparent text-zinc-600 hover:text-zinc-900"}`}>
@@ -60,7 +60,7 @@ export default async function ClassPage({ params, searchParams }: PageProps<"/cl
       </div>
 
       {tab === "students" && <StudentsTab classId={classId} members={members} canEdit={canEdit} />}
-      {tab === "attendance" && <AttendanceTab classId={classId} students={active} canEdit={canEdit} date={typeof sp.date === "string" ? sp.date : today()} saved={typeof sp.saved === "string" ? sp.saved : undefined} />}
+      {tab === "attendance" && <AttendanceTab classId={classId} students={active} canEdit={canEdit} date={isoDate(sp.date) ?? today()} saved={isoDate(sp.saved) ?? undefined} error={typeof sp.error === "string" ? sp.error.slice(0, 200) : undefined} />}
       {tab === "homework" && <HomeworkTab classId={classId} canEdit={canEdit} />}
       {tab === "lessons" && <LessonsTab classId={classId} canEdit={canEdit} />}
       {tab === "tests" && <TestsTab classId={classId} students={active} canEdit={canEdit} />}
@@ -110,7 +110,7 @@ async function StudentsTab({ classId, members, canEdit }: { classId: number; mem
                       <form action={setEnrollmentStatus} className="flex gap-1">
                         <input type="hidden" name="classId" value={classId} />
                         <input type="hidden" name="studentId" value={m.id} />
-                        <select key={m.status} name="status" defaultValue={m.status} className="input py-1 text-xs">
+                        <select key={m.status} name="status" defaultValue={m.status} style={{ minWidth: "7rem" }} className="input py-1 text-xs">
                           <option value="active">active</option><option value="completed">completed</option><option value="dropped">dropped</option>
                         </select>
                         <button className="btn-secondary btn-sm">Save</button>
@@ -141,7 +141,7 @@ async function StudentsTab({ classId, members, canEdit }: { classId: number; mem
 
 /* ---------------- Roll call ---------------- */
 
-async function AttendanceTab({ classId, students, canEdit, date, saved }: { classId: number; students: { id: number; name: string }[]; canEdit: boolean; date: string; saved?: string }) {
+async function AttendanceTab({ classId, students, canEdit, date, saved, error }: { classId: number; students: { id: number; name: string }[]; canEdit: boolean; date: string; saved?: string; error?: string }) {
   const sessions = await db.select().from(s.sessions).where(eq(s.sessions.classId, classId)).orderBy(desc(s.sessions.date));
   const current = sessions.find((x) => x.date === date);
   const marks = current ? await db.select().from(s.attendance).where(eq(s.attendance.sessionId, current.id)) : [];
@@ -157,12 +157,13 @@ async function AttendanceTab({ classId, students, canEdit, date, saved }: { clas
         <form action={saveAttendance} className="card">
           <input type="hidden" name="classId" value={classId} />
           <div className="mb-4 flex flex-wrap items-end gap-3">
-            <div><label className="label">Date</label><input type="date" name="date" defaultValue={date} className="input" /></div>
+            <div><label className="label">Date</label><input type="date" name="date" defaultValue={date} required max={today()} className="input" /></div>
             <div className="min-w-48 flex-1"><label className="label">Topic</label><input name="topic" defaultValue={current?.topic ?? ""} className="input" placeholder="Lesson 12 — て-form" /></div>
-            <div className="w-24"><label className="label">Hours</label><input name="hours" type="number" step="0.5" defaultValue={current?.hours ?? 2} className="input" /></div>
+            <div className="w-24"><label className="label">Hours</label><input name="hours" type="number" step="0.5" min={0.5} max={12} required defaultValue={current?.hours ?? 2} className="input" /></div>
             <Link className="btn-secondary" href={`/classes/${classId}?tab=attendance&date=${date}`}>Load date</Link>
           </div>
           {saved && <p className="mb-3 rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700">Roll call saved for {fmtDate(saved)}.</p>}
+          {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
           <table className="table">
             <thead><tr><th>Student</th><th>Present</th><th>Late</th><th>Absent</th><th>Leave</th></tr></thead>
             <tbody>
@@ -280,7 +281,7 @@ async function HomeworkTab({ classId, canEdit }: { classId: number; canEdit: boo
           <textarea name="description" className="input" rows={3} placeholder="Instructions" />
           <div className="grid grid-cols-2 gap-2">
             <div><label className="label">Deadline</label><input name="deadline" type="datetime-local" className="input" required /></div>
-            <div><label className="label">Max score</label><input name="maxScore" type="number" defaultValue={100} className="input" /></div>
+            <div><label className="label">Max score</label><input name="maxScore" type="number" min={1} max={1000} required defaultValue={100} className="input" /></div>
           </div>
           <button className="btn">Post homework</button>
         </form>
@@ -311,7 +312,7 @@ async function LessonsTab({ classId, canEdit }: { classId: number; canEdit: bool
           <input type="hidden" name="classId" value={classId} />
           <input name="title" className="input" placeholder="Lesson 5: は vs が" required />
           <textarea name="content" className="input" rows={4} placeholder="Notes for students" />
-          <input name="link" className="input" placeholder="PDF / video link (optional)" />
+          <input name="link" type="url" className="input" placeholder="https://... PDF / video link (optional)" />
           <button className="btn">Post</button>
         </form>
       )}
@@ -350,13 +351,13 @@ async function TestsTab({ classId, students, canEdit }: { classId: number; stude
           <div className="grid gap-2 sm:grid-cols-3">
             <input name="title" className="input" placeholder="Unit test 4" required />
             <input name="date" type="date" defaultValue={today()} className="input" required />
-            <input name="maxScore" type="number" defaultValue={100} className="input" />
+            <input name="maxScore" type="number" min={1} max={1000} required defaultValue={100} className="input" />
           </div>
           <div className="grid gap-2 sm:grid-cols-3">
             {students.map((st) => (
               <label key={st.id} className="flex items-center gap-2 text-sm">
                 <span className="flex-1">{st.name}</span>
-                <input name={`score_${st.id}`} type="number" className="input w-20 py-1" />
+                <input name={`score_${st.id}`} type="number" min={0} step="any" className="input w-20 py-1" />
               </label>
             ))}
           </div>

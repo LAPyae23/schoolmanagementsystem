@@ -87,7 +87,7 @@ export default async function ClassesPage() {
               </div>
               <div><label className="label">Start date</label><input name="startDate" type="date" className="input" required /></div>
               <div><label className="label">Schedule</label><input name="schedule" className="input" placeholder="Mon / Wed 7-9 PM" /></div>
-              <div><label className="label">Online class link</label><input name="meetLink" className="input" placeholder="https://meet.google.com/..." /></div>
+              <div><label className="label">Online class link</label><input name="meetLink" type="url" className="input" placeholder="https://meet.google.com/..." /></div>
             </div>
             <button className="btn">Create class</button>
           </form>
@@ -110,8 +110,8 @@ export default async function ClassesPage() {
               <input name="name" className="input" placeholder="JLPT N2" required />
               <div className="grid grid-cols-3 gap-2">
                 <select name="level" className="input">{["N5", "N4", "N3", "N2", "N1"].map((l) => <option key={l}>{l}</option>)}</select>
-                <input name="fee" type="number" className="input" placeholder="Fee" required />
-                <input name="weeks" type="number" className="input" placeholder="Weeks" />
+                <input name="fee" type="number" min={0} className="input" placeholder="Fee" required />
+                <input name="weeks" type="number" min={1} max={104} className="input" placeholder="Weeks" />
               </div>
               <button className="btn-secondary">Add course</button>
             </form>

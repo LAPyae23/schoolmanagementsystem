@@ -278,6 +278,21 @@ check("old month warns: salaries not calculated", text(await html(U.rs, "/report
 for (const p of ["/reports?month=abc", "/finance?month=2026-99", "/worklog?month=x"]) check(`bad URL ${p} does not crash`, (await req(U.admin, p)).status === 200);
 check("/classes/abc -> 404", (await req(U.admin, "/classes/abc")).status === 404);
 
+/* ---------------- bad input that a browser could still send ---------------- */
+section("10b. Bad input is refused, not saved, never a crash");
+const rc2 = await form(U.aye, `/classes/${C1}?tab=attendance`, (f) => f.btn.includes("Save roll call"));
+r = await post(U.aye, `/classes/${C1}`, rc2, { date: today, topic: "RT-NEG-HOURS", hours: -5 });
+check("roll call with -5 hours refused with a message", r.loc.includes("error=") && !text(await html(U.admin, `/classes/${C1}?tab=attendance`)).includes("RT-NEG-HOURS"), r.loc);
+r = await post(U.aye, `/classes/${C1}`, rc2, { date: "", topic: "RT-NO-DATE", hours: 2 });
+check("roll call without a date refused with a message", r.loc.includes("error=") && r.status === 303, r.loc);
+check("roll call page with a bad date in the URL opens", (await req(U.aye, `/classes/${C1}?tab=attendance&date=abc`)).status === 200);
+const hwBad = await form(U.aye, `/classes/${C1}?tab=homework`, (f) => f.btn.includes("Post homework"));
+r = await post(U.aye, `/classes/${C1}`, hwBad, { title: "RT-NEG-MAX", deadline: `${today}T23:59`, maxScore: -5 });
+check("homework with max score -5 refused", r.status < 500 && !text(await html(U.aye, `/classes/${C1}?tab=homework`)).includes("RT-NEG-MAX"));
+const expBad = await form(U.acc, "/finance", (f) => f.btn.includes("Add expense"));
+r = await post(U.acc, "/finance", expBad, { category: "Other", amount: 99999999999, date: today, note: "RT-HUGE" });
+check("expense of 99,999,999,999 Ks refused", r.status < 500 && !text(await html(U.acc, "/finance")).includes("RT-HUGE"));
+
 
 /* ---------------- 11. dashboards ---------------- */
 section("11. Dashboard of each role (numbers match the source page, every card opens)");

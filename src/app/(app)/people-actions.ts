@@ -5,6 +5,7 @@ import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db, schema as s } from "@/db";
 import { requireRole } from "@/lib/auth";
+import { numIn, oneOf } from "@/lib/format";
 import type { Level, Role, Shift } from "@/db/schema";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -63,17 +64,17 @@ export async function createStaff(_prev: FormResult, formData: FormData): Promis
 async function saveProfile(userId: number, formData: FormData) {
   const profile = {
     teachableLevels: formData.getAll("levels").map(String).join(","),
-    maxStudents: Number(formData.get("maxStudents") ?? 0),
+    maxStudents: Math.round(numIn(formData.get("maxStudents"), 0, 1000) ?? 0),
     canPlanLecture: formData.get("canPlanLecture") === "on",
     canPlanExam: formData.get("canPlanExam") === "on",
     pageChannels: formData.getAll("channels").map(String).join(","),
-    hourlyRate: Number(formData.get("hourlyRate") ?? 0),
-    monthlyBase: Number(formData.get("monthlyBase") ?? 0),
+    hourlyRate: Math.round(numIn(formData.get("hourlyRate"), 0, 10_000_000) ?? 0), // never negative
+    monthlyBase: Math.round(numIn(formData.get("monthlyBase"), 0, 1_000_000_000) ?? 0),
   };
   await db.insert(s.staffProfiles).values({ userId, ...profile }).onConflictDoUpdate({ target: s.staffProfiles.userId, set: profile });
   await db.delete(s.staffAvailability).where(eq(s.staffAvailability.userId, userId));
-  const shifts = formData.getAll("shifts").map(String); // "morning" -> every day
-  const days = formData.getAll("days").map(Number);
+  const shifts = formData.getAll("shifts").map((v) => oneOf(v, ["morning", "afternoon", "evening"] as const)).filter((v) => v != null); // "morning" -> every day
+  const days = formData.getAll("days").map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
   const rows = (days.length ? days : [0, 1, 2, 3, 4, 5, 6]).flatMap((d) => shifts.map((sh) => ({ userId, dayOfWeek: d, shift: sh as Shift })));
   if (rows.length) await db.insert(s.staffAvailability).values(rows);
 }

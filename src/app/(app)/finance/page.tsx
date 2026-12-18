@@ -70,8 +70,8 @@ export default async function FinancePage({ searchParams }: PageProps<"/finance"
           </table>
           <form action={addExpense} className="mt-4 grid gap-2 sm:grid-cols-2">
             <select name="category" className="input">{["Facebook Ads", "Zoom subscription", "Books & materials", "Internet", "Printing", "Other"].map((c) => <option key={c}>{c}</option>)}</select>
-            <input name="amount" type="number" min="1" className="input" placeholder="Amount (Ks)" required />
-            <input name="date" type="date" defaultValue={today()} className="input" />
+            <input name="amount" type="number" min="1" max="1000000000" className="input" placeholder="Amount (Ks)" required />
+            <input name="date" type="date" defaultValue={today()} required className="input" />
             <input name="note" className="input" placeholder="Note" />
             <button className="btn sm:col-span-2">Add expense</button>
           </form>

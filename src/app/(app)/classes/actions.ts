@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { db, schema as s } from "@/db";
 import { hasRole, requireRole, type CurrentUser } from "@/lib/auth";
-import { oneOf } from "@/lib/format";
+import { clip, isoDate, numIn, oneOf, webLink } from "@/lib/format";
 import type { Level } from "@/db/schema";
 
 const str = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -20,27 +20,34 @@ async function assertClassAccess(user: CurrentUser, classId: number) {
 
 export async function createCourse(formData: FormData) {
   await requireRole("admin");
-  await db.insert(s.courses).values({
-    name: str(formData, "name"),
-    level: str(formData, "level") as Level,
-    fee: num(formData, "fee"),
-    durationWeeks: num(formData, "weeks") || 12,
-  });
+  const name = clip(formData.get("name"), 100);
+  const level = oneOf(formData.get("level"), ["N5", "N4", "N3", "N2", "N1"] as const);
+  const fee = numIn(formData.get("fee"), 0, 100_000_000);
+  const weeks = String(formData.get("weeks") ?? "").trim() === "" ? 12 : numIn(formData.get("weeks"), 1, 104);
+  if (!name || !level || fee == null || weeks == null) return;
+  await db.insert(s.courses).values({ name, level: level as Level, fee: Math.round(fee), durationWeeks: Math.round(weeks) });
   revalidatePath("/classes");
 }
 
 export async function createClass(formData: FormData) {
   await requireRole("admin");
   const teacherId = num(formData, "teacherId");
+  const name = clip(formData.get("name"), 100);
+  const startDate = isoDate(formData.get("startDate"));
+  const [course] = await db.select({ id: s.courses.id }).from(s.courses).where(eq(s.courses.id, num(formData, "courseId") || 0));
+  const [teacher] = teacherId
+    ? await db.select({ id: s.userRoles.userId }).from(s.userRoles).where(and(eq(s.userRoles.userId, teacherId), eq(s.userRoles.role, "teacher")))
+    : [];
+  if (!name || !startDate || !course || (teacherId && !teacher)) return;
   const [c] = await db
     .insert(s.classes)
     .values({
-      courseId: num(formData, "courseId"),
-      teacherId: teacherId || null,
-      name: str(formData, "name"),
-      schedule: str(formData, "schedule"),
-      meetLink: str(formData, "meetLink") || null,
-      startDate: str(formData, "startDate"),
+      courseId: course.id,
+      teacherId: teacher?.id ?? null,
+      name,
+      schedule: clip(formData.get("schedule"), 200),
+      meetLink: webLink(formData.get("meetLink")),
+      startDate,
     })
     .returning();
   redirect(`/classes/${c.id}`);
@@ -72,9 +79,13 @@ export async function saveAttendance(formData: FormData) {
   const user = await requireRole("admin", "teacher");
   const classId = num(formData, "classId");
   await assertClassAccess(user, classId);
-  const date = str(formData, "date");
-  const topic = str(formData, "topic");
-  const hours = Number(formData.get("hours") ?? 2) || 2;
+  const date = isoDate(formData.get("date"));
+  const topic = clip(formData.get("topic"), 200);
+  const hours = numIn(formData.get("hours"), 0.5, 12);
+  const back = (msg: string) => redirect(`/classes/${classId}?tab=attendance&error=${encodeURIComponent(msg)}`);
+  if (!date) return back("Choose a date for the roll call.");
+  if (date > new Date().toISOString().slice(0, 10)) return back("You cannot take roll call for a day that has not come yet.");
+  if (hours == null) return back("Hours must be between 0.5 and 12.");
 
   let [sess] = await db.select().from(s.sessions).where(and(eq(s.sessions.classId, classId), eq(s.sessions.date, date)));
   if (!sess) {
@@ -107,12 +118,16 @@ export async function createAssignment(formData: FormData) {
   const user = await requireRole("admin", "teacher");
   const classId = num(formData, "classId");
   await assertClassAccess(user, classId);
+  const title = clip(formData.get("title"), 200);
+  const deadline = new Date(str(formData, "deadline"));
+  const maxScore = String(formData.get("maxScore") ?? "").trim() === "" ? 100 : numIn(formData.get("maxScore"), 1, 1000);
+  if (!title || isNaN(deadline.getTime()) || maxScore == null) return;
   await db.insert(s.assignments).values({
     classId,
-    title: str(formData, "title"),
-    description: str(formData, "description"),
-    deadline: new Date(str(formData, "deadline")),
-    maxScore: num(formData, "maxScore") || 100,
+    title,
+    description: clip(formData.get("description"), 5000),
+    deadline,
+    maxScore: Math.round(maxScore),
   });
   revalidatePath(`/classes/${classId}`);
 }
@@ -141,7 +156,9 @@ export async function createLesson(formData: FormData) {
   const user = await requireRole("admin", "teacher");
   const classId = num(formData, "classId");
   await assertClassAccess(user, classId);
-  await db.insert(s.lessons).values({ classId, title: str(formData, "title"), content: str(formData, "content"), link: str(formData, "link") || null });
+  const title = clip(formData.get("title"), 200);
+  if (!title) return;
+  await db.insert(s.lessons).values({ classId, title, content: clip(formData.get("content"), 10000), link: webLink(formData.get("link")) });
   revalidatePath(`/classes/${classId}`);
 }
 
@@ -152,9 +169,13 @@ export async function createTest(formData: FormData) {
   const enrolled = new Set(
     (await db.select({ id: s.enrollments.studentId }).from(s.enrollments).where(eq(s.enrollments.classId, classId))).map((e) => e.id),
   );
+  const title = clip(formData.get("title"), 200);
+  const date = isoDate(formData.get("date"));
+  const maxScore = String(formData.get("maxScore") ?? "").trim() === "" ? 100 : numIn(formData.get("maxScore"), 1, 1000);
+  if (!title || !date || maxScore == null) return;
   const [t] = await db
     .insert(s.tests)
-    .values({ classId, title: str(formData, "title"), date: str(formData, "date"), maxScore: num(formData, "maxScore") || 100 })
+    .values({ classId, title, date, maxScore: Math.round(maxScore) })
     .returning();
   for (const [k, v] of formData.entries()) {
     const score = Number(v);

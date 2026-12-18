@@ -78,11 +78,11 @@ export default async function PaymentsPage({ searchParams }: PageProps<"/payment
             {[...new Map(students.map((x) => [x.classId, x.cls]))].map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
           <div className="grid grid-cols-2 gap-2">
-            <input name="amount" type="number" min="1" className="input" placeholder="Amount (Ks)" required />
+            <input name="amount" type="number" min="1" max="1000000000" className="input" placeholder="Amount (Ks)" required />
             <select name="method" className="input">{["KPay", "WavePay", "AYA Pay", "CB Pay", "Bank transfer", "Cash"].map((m) => <option key={m}>{m}</option>)}</select>
           </div>
           <input name="reference" className="input" placeholder="Transaction ID / screenshot link" />
-          <input name="paidAt" type="date" defaultValue={today()} className="input" />
+          <input name="paidAt" type="date" defaultValue={today()} max={today()} required className="input" />
           <button className="btn">Save (status: pending)</button>
           <p className="text-xs text-zinc-500">A different person (payment verifier) checks and verifies it.</p>
         </form>
